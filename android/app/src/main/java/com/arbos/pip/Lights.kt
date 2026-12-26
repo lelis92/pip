@@ -33,7 +33,8 @@ class LightFace {
   private val v = Pose().arr(); private val vel = FloatArray(v.size)
   private var last = -1f; private var blinkAt = 2f; private var blink = 1f; private var nextIdle = 3f; private var idle = Pose(); private var glyph = 0f; private var g = "mail"; private var fly = 0f; private var tick = Brain.sentTick; private var doneAt = -9f; private var askAt = -9f; private var asked: Msg? = null
 
-  companion object { /** The quiet shimmer of the lights that are not part of his face. */ fun air(i: Int, j: Int, t: Float) = .20f + .07f * sin(i * .42f + j * .5f - t * 1.15f) + .05f * sin(i * .17f - j * .6f + t * .7f) }
+  companion object { /** The quiet shimmer of the lights that are not part of his face. ax and ay place a face's own lights on a larger screen, so the shimmer stays put while he moves. */ var ax = 0; var ay = 0
+    fun air(i: Int, j: Int, t: Float) = .20f + .07f * sin((i + ax) * .42f + (j + ay) * .5f - t * 1.15f) + .05f * sin((i + ax) * .17f - (j + ay) * .6f + t * .7f) }
   /** A whole reaction as separate pictures, for places that can only show pictures. */
   fun film(k: String, x: Float, y: Float, n: Int, gap: Float): List<FloatArray> { val i = LightInput().apply { ripple = Offset((x + 1) / 2 * COLS, (y + 1) / 2 * ROWS); rippleAt = 3f }; blinkAt = 1e9f; hold = Pose(); val o = FloatArray(COLS * ROWS); repeat(40) { step(1.8f + it * .03f, i, true, o) }
     return List(n) { f -> repeat(3) { q -> val a = (f + q / 3f) * gap; hold = touched(a, 3f + a, k, x, y); step(3f + a, i, true, o) }; o.copyOf() } }
@@ -41,7 +42,9 @@ class LightFace {
   // The face as a loose thing inside the phone: it slides, hits the walls, and turns to stay the right way up.
   private var sx = 0f; private var svx = 0f; private var sy = 0f; private var svy = 0f; private var lvl = 0f; private var lvlV = 0f; private var goal = 0f; private var squash = 0f; private var pinned = false
   private var overAt = -1f; private var panic = 0f; private var slosh = 0f; private var sloshV = 0f; private var dx = 0f; private var dy = 1f
-  private fun physics(t: Float, dt: Float) {
+  /** Who moves him from outside: the wallpaper's roaming, or in the app his rare moments at the edge of the box. */
+  var body: Body? = null; private var bx = 0f; private var by = 0f
+  private fun physics(t: Float, dt: Float) { sx -= bx; sy -= by
     val gx = -Motion.gx / 9.8f; val gy = Motion.gy / 9.8f; val flat = hypot(gx, gy); val on = if (Brain.calm) 0f else 1f; val busy = Brain.ask != null
     // level: small turns are followed at once, a big one takes a moment of alarm first
     val want = if (flat > .38f && on > 0) -atan2(gx, gy) else if (on == 0f) 0f else goal
@@ -58,6 +61,7 @@ class LightFace {
     // the light underneath him behaves like liquid
     val sw = (abs(gx) * 1.5f + Motion.speed * .8f).coerceIn(0f, 1f) * on; sloshV += ((sw - slosh) * 26f - sloshV * 3.4f) * dt; slosh = (slosh + sloshV * dt).coerceIn(-.1f, 1.2f)
     val n = max(.3f, flat); dx += (gx / n - dx) * (1 - exp(-dt * 7)); dy += (gy / n - dy) * (1 - exp(-dt * 7))
+    (body ?: Behind.app.takeIf { hold == null }).let { bx = it?.dx ?: 0f; by = it?.dy ?: 0f }; sx += bx; sy += by
   }
   private fun feel(g: FloatArray, t: Float) {
     if (Brain.mood == Mood.IDLE || Brain.mood == Mood.SPEAK) { val lean = sat((abs(sx) - 4.2f) / 2.6f); val dir = sign(sx)
@@ -65,6 +69,7 @@ class LightFace {
       g[13] = max(g[13], lean); g[14] += .8f * lean; g[15] += .8f * lean }
     if (squash > .03f) { g[4] *= 1 - .38f * squash; g[2] *= 1 + .30f * squash; g[3] *= 1 + .30f * squash; g[8] *= 1 - .45f * squash; g[10] += 1.6f * squash; g[5] *= 1 - squash }
     if (panic > .02f) { val p = Pose(hL = 4.5f, hR = 4.5f, w = 2.8f, mw = 2.2f, curve = -.5f, open = 1.7f + .4f * sin(t * 30), brow = 1f, bL = 1.5f, bR = 1.5f, lx = .8f * sin(t * 26)).arr(); for (i in g.indices) g[i] += (p[i] - g[i]) * panic }
+    (body ?: Behind.app.takeIf { hold == null })?.pose(g, t)
   }
 
   /** A face to show instead of his own moods, for pictures and pastimes. bare leaves out the shimmer of the lights around him. */

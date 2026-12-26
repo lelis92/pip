@@ -319,8 +319,9 @@ private fun mainButton(p: Page, service: String) = when (p) { Page.SERVICE -> Co
 @Composable private fun CharacterPage(s: Skin) {
   if (Minds.isOwn) BasicText("My own small self. My memories stay on this phone.", style = s.line())
   else Toggle("Who answers", Brain.own, s, if (Brain.own) "My character, with your agent's memory." else "Your agent, as it is everywhere else.", a = "Pip", z = "My agent") { Brain.own = it; Brain.tellPrefs() }
-  if (Brain.own) Setting("Mood", s, if (Brain.temper == "pip") "My mood drifts with the day, and with you." else "I stay like this until you pick Natural.", wide = true,
-    control = { Options(Speech.tempers.map { it.second }, s, { Speech.tempers[it].first == Brain.temper }, lead = true) { Brain.become(Speech.tempers[it].first) } }) }
+  if (Brain.own) Setting("Mood", s, if (Brain.temper == "pip") "My mood drifts with the day, and with you." else if (Heart.steady) "I stay just like this." else "I start here. Our days move me a little.", wide = true,
+    control = { Options(Speech.tempers.map { it.second }, s, { Speech.tempers[it].first == Brain.temper }, lead = true) { Brain.become(Speech.tempers[it].first) } })
+  if (Brain.own && Brain.temper != "pip") Toggle("Keep me steady", Heart.steady, s, if (Heart.steady) "Only sad news still makes me go gentle." else "I wander off a little, then come back.") { Heart.keepSteady(it) } }
 /** The pictures he kept, newest first. */
 @Composable private fun KeptPage(s: Skin) { val day = remember { java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()) }
   if (Heart.kept.isEmpty()) BasicText("Nothing kept yet. When we do something together, I keep a picture of it here.", style = s.line())
@@ -366,7 +367,13 @@ private fun updateAction() = when (Update.stage) { Update.Stage.ALLOW -> "Open t
 /** Pip outside the app: a small me on the home screen, and the whole of me as the background. */
 @Composable private fun BackgroundPage(s: Skin) { val c = LocalContext.current; val wm = remember { android.appwidget.AppWidgetManager.getInstance(c) }
   if (wm.isRequestPinAppWidgetSupported) Setting("Home screen", s, "A small me you can poke.", wide = true, control = { Btn("Put me on the home screen", s, Modifier.fillMaxWidth()) { pinFace(c) } })
-  Setting("Background", s, "There I feel it when you tilt, shake or touch the phone.", wide = true, control = { Btn("Make me your background", s, Modifier.fillMaxWidth()) { wallpaper(c) } }) }
+  Setting("Background", s, "There I feel it when you tilt, shake or touch the phone.", wide = true, control = { Btn("Make me your background", s, Modifier.fillMaxWidth()) { wallpaper(c) } })
+  Setting("Where I go", s, if (!Behind.everywhere) "I stay in the middle, where I've always been." else if (Brain.calm) "I fade from place to place now and then." else "I wander about now and then.", info = WANDER, wide = true,
+    control = { Pick(listOf("Roam everywhere", "Stay near the middle"), if (Behind.everywhere) 0 else 1, s) { Behind.roam(it == 0) } }) }
+/** Why he moves about on the background, and how he keeps out of the way. */
+private val WANDER = Info("Where I go", listOf("Now and then I wander to a corner, an edge or the bottom.", "I keep off your clock, your dock and the lock screen shortcuts.",
+  "When something needs you, I come to the middle and wait.", "I can't see your icons, so I go faint while I pass them."))
+
 
 /** What this version brought, from assets/news.json. Rewrite it with every release. */
 private val NEWS by lazy { org.json.JSONArray(Store.app.assets.open("news.json").bufferedReader().readText()).let { a -> List(a.length()) { a.getString(it) } } }

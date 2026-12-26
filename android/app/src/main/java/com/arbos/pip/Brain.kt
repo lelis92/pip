@@ -123,7 +123,7 @@ object Brain {
     if (mood in calmMoods || mood == Mood.THINK) { if (was == false && on) feel(Mood.GLAD, 1800, "There you are") else settle() } }
   private fun put(m: Msg) { val i = log.indexOfFirst { it.id == m.id }; if (i >= 0) log[i] = m else { log.add(m); while (log.size > 400) log.removeAt(0) }; Store.save(log) }
 
-  fun take(id: String, o: JSONObject) { when (o.optString("k")) {
+  fun take(id: String, o: JSONObject) { Heart.heard(o, front); when (o.optString("k")) {
     "doing" -> does(o.getString("text"))
     "half" -> { half = Half(o.getString("v"), o.optString("of"), o.optString("new"), o.optString("how"), o.optString("what")); oldHalf = false }
     "you" -> { val n = o.optString("name"); if (n.isNotBlank()) { call(n); Meet.known() } }
@@ -175,14 +175,14 @@ object Brain {
     reveal = scope.launch { while (queue.isNotEmpty()) { shown = queue.removeFirst(); words = 0; tone = ""; if (mood != Mood.HEAR) mood = Mood.SPEAK; status = "Here"; var idle = 0
         while (true) { val m = log.firstOrNull { it.id == shown }; val t = plain(m?.text ?: ""); val n = Speech.beats(t); if (words < n.size) { idle = 0; val from = if (words == 0) 0 else n[words - 1]; tone = m?.mood ?: tone; mark = Speech.mood(t, from); vowel = Speech.vowel(t.substring(from, n[words])); fresh = from == 0 || t.substring(0, from).trimEnd().last() in ".?!\n"; words++; delay(Speech.pause(t, n[words - 1], n.size)) } else if (growing == shown && idle < 200) { idle++; delay(100) } else break }
         words = 9999; if (queue.isNotEmpty()) delay(1300) }
-      toneAt = System.currentTimeMillis(); when (tone) { "happy", "excited", "proud", "tender" -> Heart.felt(j = .10f); "amused", "sly" -> Heart.felt(j = .06f, p = .16f); "curious", "surprised" -> Heart.felt(w = .20f); "sad", "concerned" -> Heart.felt(j = -.10f, p = -.2f) }
+      toneAt = System.currentTimeMillis(); Heart.toned(tone)
       if (mood == Mood.SPEAK) { if (proud) { proud = false; mood = Mood.GLAD; status = "That was a big one"; delay(3200) } else delay(400); rest() } } }
 
   // ---- what goes out
   const val SHOW = "Show me what you can do"
   fun tell(raw: String, print: String? = null, secs: Int = 0) { if (raw == SHOW) return showOff(); Hands.resume(); val h = held; if (Minds.isOwn && h?.file != null) { jot("I can only read words in this test build. Your file has stayed on this phone."); return }; val t = listOfNotNull(raw.trim().ifEmpty { null }, h?.text).joinToString("\n"); if (t.isEmpty() && h?.file == null) return
     if (Meet.on) Meet.end(quiet = true); if (print != null) Tips.used("voice"); if (h?.file != null) Tips.used(if (h.print == null) "photo" else "voice"); focus = null
-    val id = Seal.id(); val o = JSONObject().put("k", "say").put("text", t).put("feel", if (temper == "pip") Heart.now else ""); if (h?.file != null) o.put("files", org.json.JSONArray().put(Link.sendFile(h.file, h.name, h.mime ?: "application/octet-stream")))
+    val id = Seal.id(); val o = JSONObject().put("k", "say").put("text", t).put("feel", Heart.feel); if (h?.file != null) o.put("files", org.json.JSONArray().put(Link.sendFile(h.file, h.name, h.mime ?: "application/octet-stream")))
     held = null; typed = -1; queue.clear(); reveal?.cancel(); words = 9999; put(Msg(id, true, t, file = h?.file?.path, name = h?.name, mime = h?.mime, print = h?.print ?: print, secs = h?.secs ?: secs)); if (Minds.isOwn) { OwnMind.tell(t); return } else Link.send(o, id)
     if (paired && online != false) work(true) else rest() }
   fun answer(m: Msg, value: Any, label: String) { val q = m.ask ?: return; if (m.done != null) return; charge = 0f; put(m.copy(done = label)); Notes.clear(m)

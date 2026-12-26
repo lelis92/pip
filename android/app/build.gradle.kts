@@ -6,7 +6,7 @@ val local = Properties().apply { rootProject.file("local.properties").takeIf { i
 android {
   namespace = "com.arbos.pip"
   compileSdk { version = release(37) { minorApiLevel = 2 } }
-  defaultConfig { applicationId = "com.arbos.pip"; minSdk = 33; targetSdk = 36; versionCode = 21; versionName = "0.15"
+  defaultConfig { applicationId = "com.arbos.pip"; minSdk = 33; targetSdk = 36; versionCode = 22; versionName = "0.16"
     buildConfigField("String", "BRAIN_URL", "\"" + providers.gradleProperty("BRAIN_URL").orElse("").get() + "\"")
     buildConfigField("boolean", "OWN_MIND", providers.gradleProperty("OWN_MIND").orElse("false").get().toBoolean().toString())
     buildConfigField("boolean", "SCREEN", (!play).toString())

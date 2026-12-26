@@ -49,8 +49,8 @@ class CalmTest {
   @Test fun theFirstPageHasAtMostFiveGroups() { assertTrue(Menu.groups.size <= 5); assertTrue(Menu.groups.all { it.group })
     for (paired in listOf(true, false)) Menu.groups.forEach { g -> assertTrue("${g.title} is never more than a short list", Menu.pages(g, paired).size <= 5) } }
   @Test fun everyOldSettingIsStillThereAndTwoTapsDeep() {
-    val old = listOf("Who answers", "Mood", "How often I write first", "Quiet hours", "Quiet from", "Quiet until", "Colour", "Follow my phone", "Sounds", "Music", "Vibration", "Movement", "Dance to music",
-      "Put me on the home screen", "Make me your background", "Cards in notifications", "When I tap one", "Things in the way", "Reminders", "Cancel a reminder", "Abilities on this phone", "Switch an ability on",
+    val old = listOf("Who answers", "Mood", "Keep me steady", "How often I write first", "Quiet hours", "Quiet from", "Quiet until", "Colour", "Follow my phone", "Sounds", "Music", "Vibration", "Movement", "Dance to music",
+      "Put me on the home screen", "Make me your background", "Where I go", "Cards in notifications", "When I tap one", "Things in the way", "Reminders", "Cancel a reminder", "Abilities on this phone", "Switch an ability on",
       "Choose me as assistant", "Open my App info", "Gmail", "Google Calendar", "Connect", "Only look or Look and do", "Disconnect", "Add another account", "Connect again", "Cards I can show", "Souvenirs",
       "Our garden", "Our sky", "Our tunes", "Sand and breathing", "Forget what we made", "Thinking today", "What I remember", "Forget everything", "Name this computer", "Connect another agent",
       "Switch to Just Pip", "Look for updates", "Install an update", "What's new", "Meet me again")
