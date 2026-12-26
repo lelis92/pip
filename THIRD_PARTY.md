@@ -24,17 +24,17 @@ From `android/app/build.gradle.kts` (release runtime). The full list Gradle reso
 | Library | Licence | Notes |
 |---|---|---|
 | Kotlin standard library, kotlinx-coroutines | Apache-2.0 | |
-| AndroidX: Compose (BOM 2026.12.00), Activity, Core, Fragment | Apache-2.0 | |
+| AndroidX: Compose (BOM 2026.12.00), Activity, Core, Fragment, Media | Apache-2.0 | |
 | OkHttp 5 and Okio | Apache-2.0 | |
 | Firebase Cloud Messaging (`com.google.firebase:firebase-messaging`) | Apache-2.0 | depends on Google Play services libraries, below |
 | Google Play services: auth, base, basement, tasks, cloud-messaging and others they bring | Android Software Development Kit License (not open source) | **see "Licence compatibility" below** |
 
-Gradle resolves 146 libraries for the release app (Gradle's `:app:dependencies --configuration
+Gradle resolves 147 libraries for the release app (Pip 0.14) (Gradle's `:app:dependencies --configuration
 releaseRuntimeClasspath`, read from each library's published POM):
 
 | Count | Licence | Libraries |
 |---|---|---|
-| 134 | Apache-2.0 | all AndroidX, Compose, Kotlin, kotlinx, OkHttp, Okio, most Firebase, `com.google.android.datatransport`, Guava `listenablefuture`, `javax.inject`, errorprone annotations, JSpecify |
+| 135 | Apache-2.0 | all AndroidX (including `androidx.media`), Compose, Kotlin, kotlinx, OkHttp, Okio, most Firebase, `com.google.android.datatransport`, Guava `listenablefuture`, `javax.inject`, errorprone annotations, JSpecify |
 | 1 | BSD-3-Clause | `androidx.datastore:datastore-preferences-external-protobuf` (protobuf) |
 | 11 | Android Software Development Kit License | `play-services-auth`, `-auth-api-phone`, `-auth-base`, `-base`, `-basement`, `-cloud-messaging`, `-fido`, `-stats`, `-tasks`; `firebase-iid-interop`, `firebase-measurement-connector` |
 
