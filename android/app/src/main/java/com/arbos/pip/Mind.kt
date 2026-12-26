@@ -94,15 +94,15 @@ object OwnMind : Mind {
     require(a.keys().asSequence().toSet() == setOf("act", "args"))
     val act = a.getString("act"); require(act in Hands.names)
     val args = JSONObject(a.getJSONObject("args").toString())
-    val allowed = setOf("do", "name", "link", "query", "text", "at", "end", "place", "target", "direction", "stream", "minutes", "days", "level", "enter", "repeat") + CONNECTED
+    val allowed = setOf("do", "name", "link", "query", "text", "at", "end", "place", "target", "direction", "stream", "minutes", "days", "level", "enter", "repeat", "kind", "state", "shuffle", "label") + CONNECTED
     require(args.keys().asSequence().all { it in allowed } && args.toString().length <= 24000)
     val body = JSONObject(args.toString()).put("act", act)
     // mail and Google Calendar show their own card with the exact content before anything goes out or changes
-    val readOnly = act in setOf("battery", "apps", "abilities", "play") || (act to args.optString("do")) in setOf("screen" to "read", "music" to "now", "volume" to "get", "alarm" to "next", "calendar" to "list") || Connected.guarded(act, args)
+    val readOnly = act in setOf("battery", "apps", "abilities", "play") || (act to args.optString("do")) in setOf("screen" to "read", "music" to "now", "music" to "check", "music" to "known", "volume" to "get", "alarm" to "next", "calendar" to "list") || Connected.guarded(act, args)
     if (!readOnly) {
       val title = when (act) { "open" -> "Open this for you?"; "music" -> "Change the music?"; "volume" -> "Change the volume?"; "calendar" -> "Put this in your calendar?"; "alarm", "timer" -> "Set this on your phone?"; "screen" -> "Do this in the app?"; else -> "Do this on your phone?" }
       val labels = mapOf("do" to "What", "name" to "App", "link" to "Link", "query" to "Find", "text" to "Words", "at" to "When", "end" to "Until", "place" to "Where", "target" to "Button", "direction" to "Direction", "stream" to "Sound", "minutes" to "Minutes", "days" to "Days", "level" to "Level", "enter" to "Press enter", "repeat" to "Repeat")
-      val words = args.keys().asSequence().toList().sorted().joinToString("\n") { "${labels[it]}: ${args.get(it)}" }
+      val words = args.keys().asSequence().toList().sorted().joinToString("\n") { "${labels[it] ?: it}: ${args.get(it)}" }
       val id = "own-phone-" + Seal.id(); val yes = CompletableDeferred<Boolean>(); approvals[id] = yes
       val card = JSONObject().put("kind", "question").put("layout", "note").put("title", title).put("body", words).put("actions", JSONArray().put(JSONArray(listOf("Do this", "hold"))).put(JSONArray(listOf("Not now", "no"))))
       Brain.take(id, JSONObject().put("k", "card").put("card", card))

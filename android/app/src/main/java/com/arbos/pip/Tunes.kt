@@ -7,6 +7,10 @@ import android.content.*
 import android.graphics.*
 import android.media.*
 import android.media.session.*
+import android.media.browse.MediaBrowser
+import android.support.v4.media.session.MediaControllerCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
 import android.net.Uri
 import android.os.*
 import android.provider.MediaStore
@@ -96,7 +100,9 @@ object Tunes {
     return Msg("tune", false, "", card = CardData(JSONObject().put("kind", "music").put("title", p.title).put("subtitle", listOf(p.artist, p.app).filter { it.isNotEmpty() }.joinToString(" · ")).putOpt("art", bits))) }
 
   // ---- what the agent asks
-  suspend fun act(o: JSONObject): Did { start(); return when (val w = o.optString("do")) { "now" -> nowDid(); "play" -> play(o); else -> steer(w) } }
+  suspend fun act(o: JSONObject): Did { start(); return when (val w = o.optString("do")) { "now" -> nowDid(); "play" -> play(o); "pause", "resume", "next", "previous" -> steer(w)
+    "shuffle", "repeat" -> modeDid(w, o); "check" -> check(o); "known", "remember", "rename", "forget" -> known(w, o)
+    else -> Did(false, "I don't know the music request \"${w.take(30)}\". It takes play, pause, resume, next, previous, now, shuffle, repeat, known, remember, rename, forget and check.") } }
   private fun words(p: Playing?) = p?.let { "${if (it.on) "Playing" else "Paused"}: ${it.title.ifEmpty { "something" }}${if (it.artist.isNotEmpty()) " by ${it.artist}" else ""}, in ${it.app}" + (if (it.length > 0) ", ${clock(it.at())} of ${clock(it.length)}" else "") + "." } ?: "Nothing is playing."
   fun clock(ms: Long) = "%d:%02d".format(ms / 60_000, ms / 1000 % 60)
   private fun nowData(p: Playing?) = p?.let { data("title" to it.title, "artist" to it.artist, "album" to it.album, "app" to it.app, "playing" to it.on, "at" to it.at() / 1000, "length" to it.length / 1000) } ?: JSONObject()
@@ -119,28 +125,186 @@ object Tunes {
     val ok = runCatching { ctl?.sessionActivity?.send(a, 0, null, null, null, null, ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle()) != null }.getOrDefault(false)
     if (!ok) runCatching { c.packageManager.getLaunchIntentForPackage(p.pkg)?.let { a.startActivity(it) } } }
 
-  private suspend fun play(o: JSONObject): Did { val q = o.optString("query"); val link = o.optString("link"); val name = o.optString("name")
+  // ---- playing something, step by step, without touching the screen
+  private class Trail(val at: Long = System.currentTimeMillis()) { val s = mutableListOf<Pair<String, String>>(); var ok: Boolean? = null; var player = ""
+    fun add(a: String, b: String): Int { s += a to b; return s.lastIndex }; fun set(i: Int, b: String) { if (i in s.indices) s[i] = s[i].first to b }
+    fun json() = JSONObject().put("at", at).put("ok", ok ?: JSONObject.NULL).put("player", player).put("steps", org.json.JSONArray(s.map { org.json.JSONArray(listOf(it.first, it.second)) })) }
+  private var trail: Trail? = null
+  private fun last(): Trail? = trail ?: runCatching { val j = JSONObject(Store.prefs.getString("tune_last", null) ?: return null); Trail(j.getLong("at")).also { t -> t.ok = if (j.isNull("ok")) null else j.getBoolean("ok"); t.player = j.optString("player"); val a = j.getJSONArray("steps"); for (i in 0 until a.length()) t.add(a.getJSONArray(i).getString(0), a.getJSONArray(i).getString(1)) } }.getOrNull()
+  private fun installed(pkg: String) = runCatching { c.packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)
+  /** The addressed player's report, also before Android adds a newly woken session to its active list. */
+  private fun snapshot(m: MediaController): Playing? { val md = m.metadata ?: return null; val st = m.playbackState
+    fun s(k: String) = md.getString(k)?.trim().orEmpty()
+    return Playing(m.packageName, Acts.label(m.packageName), s(MediaMetadata.METADATA_KEY_TITLE).ifEmpty { s(MediaMetadata.METADATA_KEY_DISPLAY_TITLE) },
+      s(MediaMetadata.METADATA_KEY_ARTIST).ifEmpty { s(MediaMetadata.METADATA_KEY_ALBUM_ARTIST) }, s(MediaMetadata.METADATA_KEY_ALBUM), md.getLong(MediaMetadata.METADATA_KEY_DURATION),
+      st?.position ?: 0L, st?.lastPositionUpdateTime ?: SystemClock.elapsedRealtime(), st?.playbackSpeed?.takeIf { it > 0 } ?: 1f, playing(m)) }
+  private fun playingNow(m: MediaController) = runCatching { playing(m) }.getOrDefault(false)
+  private fun sigOf(m: MediaController) = runCatching { val md = m.metadata; "${m.packageName}|${md?.getString(MediaMetadata.METADATA_KEY_TITLE)}|${md?.getString(MediaMetadata.METADATA_KEY_ARTIST)}" }.getOrDefault("")
+
+  private suspend fun play(o: JSONObject): Did { val tr = Trail(); trail = tr
+    try { val d = playIt(o, tr); tr.ok = d.ok; return d }
+    catch (e: CancellationException) { tr.add("stopped", "the request was cancelled"); throw e } catch (e: Exception) { tr.add("error", e.javaClass.simpleName); throw e }
+    finally { runCatching { Store.prefs.edit().putString("tune_last", tr.json().toString()).apply() } } }
+
+  private suspend fun playIt(o: JSONObject, tr: Trail): Did { val t0 = SystemClock.elapsedRealtime(); fun left() = 22_000 - (SystemClock.elapsedRealtime() - t0)
+    val q = o.optString("query").trim(); var link = o.optString("link").trim(); val name = o.optString("name"); var kind = MusicLinks.kindWord(o.optString("kind")); val shuffle = o.optString("shuffle").isNotBlank() && Modes.on(o.optString("shuffle"))
     if (q.isEmpty() && link.isEmpty()) return Did(false, "Say what to play: a search, a link, or both.")
+    if (link.isNotEmpty() && Uri.parse(link).scheme?.lowercase() in setOf("intent", "file", "content", "javascript", "data")) return Did(false, "I don't open that kind of link.")
     val named = if (name.isNotEmpty()) Acts.find(name).firstOrNull() ?: return Did(false, "There's no app called \"$name\" on this phone.", data("missing" to true)) else null
-    val pkg = named?.pkg ?: link.takeIf { it.isNotEmpty() }?.let { opener(it) } ?: ctl?.packageName ?: Store.prefs.getString("tune_app", null) ?: player()
-    val app = pkg?.let { Acts.label(it) } ?: "the music app"; val was = now; val tried = mutableListOf<String>()
-    fun started() = now?.let { it.on && (it.sig != was?.sig || was?.on != true) && (pkg == null || it.pkg == pkg) } == true
-    // a player that is already running can be asked directly, also with Pip out of sight
-    val live = all.firstOrNull { it.packageName == pkg }
-    if (q.isNotEmpty() && link.isEmpty() && live != null) { live.transportControls.playFromSearch(q, Bundle()); tried += "asked $app to find and play it"; if (until(4500, ::started)) return played(q, tried) }
-    if (link.isNotEmpty()) { val u = Uri.parse(link); if (u.scheme?.lowercase() in setOf("intent", "file", "content", "javascript", "data")) return Did(false, "I don't open that kind of link.")
-      // a track link opens in its app; on Spotify Premium it reportedly starts playing
-      Hands.show(Intent(Intent.ACTION_VIEW, u).apply { if (named != null) setPackage(named.pkg) }, app)?.let { return it }; tried += "opened the link in $app" }
-    else if (q.isNotEmpty()) { val i = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtra(SearchManager.QUERY, q).putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*")
-      if (pkg != null) i.setPackage(pkg); Hands.show(i, app)?.let { return if (tried.isEmpty()) it else Did(false, "I asked $app to play it, but nothing started, and I couldn't open it either. ${it.text}", it.data) }; tried += "asked $app to search for \"$q\"" }
-    if (!access) { Hands.ask(Need.MEDIA); return Did(true, "I ${tried.joinToString(", then ")}, but I can't see whether it plays: notification access is off. I've asked them to switch it on. Don't say it's playing.", data("seen" to false)) }
-    if (until(9000, ::started)) return played(q, tried)
-    val open = "$app is open" + (if (q.isNotEmpty()) " with \"$q\"" else "") + ", but nothing is playing yet"
-    return if (Screen.on) Did(false, "$open. Screen control is on: read the screen and tap the right song, then check with music now.", data("started" to false, "screen" to true, "app" to app))
-    else Did(false, "$open. Tell them one tap on the song is needed. (With Using apps for you switched on, you could do that tap.)", data("started" to false, "screen" to false, "app" to app)) }
-  private fun played(q: String, tried: List<String>): Did { val p = now; Party.mine(p?.sig); val hay = Hands.norm("${p?.title} ${p?.artist} ${p?.album}"); val w = Hands.norm(q).split(' ').filter { it.length > 2 }
-    val fits = w.isEmpty() || w.count { hay.contains(it) } * 2 >= w.size
-    return Did(true, "I ${tried.joinToString(", then ")}. ${words(p)}" + if (fits) "" else " That may not be what they asked for; check with them.", nowData(p).put("fits", fits)) }
+    var entry: Entry? = null
+    if (link.isEmpty()) { val (m, many) = Known.book.match(q)
+      if (many) return Did(false, "Several of the known music fit \"${q.take(60)}\": ${m.joinToString { "\"" + it.name + "\"" }}. Ask which one they mean, then ask again with that name.", data("ambiguous" to true))
+      if (m.isNotEmpty()) { entry = m[0]; link = entry.link; if (kind.isEmpty()) kind = entry.kind; tr.add("known music", "the name matched something they shared to Pip") } }
+    else Known.book.via(link)?.let { entry = it }
+    if (entry == null && link.isEmpty() && kind == "playlist" && Regex("\\b(my|mine|our|own)\\b", RegexOption.IGNORE_CASE).containsMatchIn(q))
+      return Did(false, "I don't know that personal playlist yet. Share it once from the music app to Pip (Share, then Pip), tell me what to call it, and I can use that name. I haven't asked the player to guess.", data("needs_link" to true))
+    tr.add("request", "kind ${kind.ifEmpty { "not said" }}, ${if (link.isNotEmpty()) "link " + MusicLinks.kind(link).ifEmpty { "of unclear kind" } + (if (MusicLinks.spotifyUri(link) != null) " (Spotify form known)" else "") else "words only"}${if (shuffle) ", shuffle wanted" else ""}")
+    val pkg = named?.pkg ?: entry?.pkg?.takeIf { it.isNotEmpty() && installed(it) } ?: link.takeIf { it.isNotEmpty() }?.let { l -> MusicLinks.appFor(l).firstOrNull(::installed) ?: opener(l) } ?: ctl?.packageName ?: Store.prefs.getString("tune_app", null) ?: player()
+    val app = pkg?.let { Acts.label(it) } ?: "the music app"; tr.player = pkg.orEmpty()
+    val cameFromPip = Brain.front || Screen.on
+    if (!access) { Hands.ask(Need.MEDIA); tr.add("notification access", "off, so I can't see or ask a running player anything")
+      val i = if (link.isNotEmpty()) Intent(Intent.ACTION_VIEW, Uri.parse(link)).apply { if (named != null || pkg != null) setPackage(pkg) } else Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtra(SearchManager.QUERY, q).putExtra(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/*").apply { if (pkg != null) setPackage(pkg) }
+      Hands.show(i, app)?.let { return Did(false, "Notification access is off, so nothing else works well: I've asked them to switch it on (one switch in Pip) and I couldn't open $app either; ask again once it is on. ${it.text}", it.data.put("needs", "media")) }
+      tr.add("open", "opened $app with the request; I can't see whether it plays")
+      return Did(false, "Notification access is off, so I could only open $app and can't see whether anything plays; I've asked them to switch it on, so ask again once it is on. Don't say it's playing.", data("seen" to false, "needs" to "media")) }
+    // 1. a player that is already running is asked directly, with Pip out of sight
+    var live: MediaController? = all.firstOrNull { it.packageName == pkg } ?: if (pkg == null) ctl else null
+    var browser: MediaBrowser? = null; var opened = false; var mine = false
+    try {
+      if (live == null && pkg != null) { tr.add("player", "$app is not running (it shows no media session)")
+        // 2. wake it without showing it: through its media service if that accepts Pip, then with a media button
+        val w = browse(pkg, tr); live = w.first; browser = w.second; mine = live != null
+        if (live == null) live = button(pkg, tr, ::left)
+        // 3. only then open it
+        if (live == null) { val i = (if (link.isNotEmpty()) Intent(Intent.ACTION_VIEW, Uri.parse(link)) else c.packageManager.getLaunchIntentForPackage(pkg)?.let { Intent(it) } ?: Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtra(SearchManager.QUERY, q)).apply { setPackage(pkg) }
+          Hands.show(i, app, stayWithPip = true)?.let { tr.add("open", "Pip is out of sight, so Android needs a tap on a notice to open $app"); return Did(false, "I couldn't wake $app without showing it, and Android only lets Pip open it while Pip is in view, so I put up a notice: one tap on it opens $app, then ask me again. ${it.text}", it.data) }
+          opened = true; val k = tr.add("open", "opened $app on screen"); if (until(minOf(4500, left()), { all.any { it.packageName == pkg } })) { live = all.firstOrNull { it.packageName == pkg }; tr.set(k, "opened $app on screen, and its session appeared") } else tr.set(k, "opened $app on screen, but no media session appeared") } }
+      val m = live
+      if (m == null) { return finish(opened, cameFromPip, tr, Did(false, "I couldn't reach ${if (pkg != null) app else "any music app"}: it isn't running, its media service refused Pip, and opening it brought up no player, so ask them to start $app and play anything once, then ask me again.", data("started" to false, "app" to app))) }
+      if (all.none { it.packageName == m.packageName }) m.registerCallback(cb, main)
+      val acts = runCatching { m.playbackState?.actions }.getOrNull()
+      tr.add("player's own report", "${stateName(m.playbackState?.state)}; it lists: ${acts?.let { Modes.actionNames(it).joinToString(", ").ifEmpty { "no play requests" } } ?: "nothing yet"}")
+      val plan = Plan.steps(link, q, kind, acts, entry?.via?.takeIf { it.isNotEmpty() })
+      val before = sigOf(m); val wasOn = playingNow(m); val n0 = heard; val t = m.transportControls
+      fun started() = heard > n0 && playingNow(m) && m.metadata != null && (sigOf(m) != before || !wasOn)
+      var win = -1; val sent = mutableListOf<String>()
+      for ((i, st) in plan.withIndex()) { if (left() < 1500) { tr.add("stopped early", "out of time before: ${st.words}"); break }
+        val ex = Bundle().apply { st.extras.forEach { (k, v) -> putString(k, v) } }
+        when (st.how) { "uri" -> t.playFromUri(Uri.parse(st.arg), ex); "mediaId" -> t.playFromMediaId(st.arg, ex); else -> t.playFromSearch(st.arg, ex) }
+        val label = when (st.how) { "uri" -> "playFromUri with ${st.words}"; "mediaId" -> "playFromMediaId with ${st.words}"; else -> "playFromSearch, ${st.words}" } + when (st.advertised) { true -> " (listed by the player)"; false -> " (not in its list, tried anyway)"; null -> "" }
+        val k = tr.add(label, "sent"); sent += st.how
+        val last = i == plan.lastIndex
+        if (until(minOf(if (last) 4500L else 2300L, maxOf(300L, left())), ::started)) { tr.set(k, if (i == 0) "confirmed: the player reported it playing" else "the player reported playback; an earlier request may have answered late"); win = i; break } else tr.set(k, "no report of playing within ${if (last) "4.5" else "2.3"} s") }
+      if (win < 0) {
+        val ask = if (Screen.on) "As a last resort, since screen control is on, read the screen and tap the song, then check with music now." else "As a last resort, if they switch on Using apps for you, I could tap it for them, but only if they want that."
+        val ways = plan.joinToString(" and ") { when (it.how) { "uri" -> "a link request"; "mediaId" -> "a media-id request"; else -> "a search request" } }
+        return finish(opened, cameFromPip, tr, Did(false, "$app gave no fresh playback report confirming this request within the time I waited. I sent ${plan.size} requests ($ways); it may have ignored them, shown results only, or be answering late. I cannot confirm that the requested music started. The person can pick it in $app themselves; pause, skip and now may still work. $ask",
+          data("started" to false, "app" to app, "sent" to org.json.JSONArray(sent), "player_lists_play_from" to (acts?.let { (it and (Plan.FROM_URI or Plan.FROM_ID or Plan.FROM_SEARCH)) != 0L } ?: JSONObject.NULL)))) }
+      val reported = snapshot(m)
+      Party.mine(reported?.sig)
+      val won = plan[win]
+      if (link.isNotEmpty() && win == 0) Known.book.worked(link, won.how, m.packageName, if (entry?.name.isNullOrEmpty()) q else entry!!.name)
+      val said = "$app reported new playback after ${when (won.how) { "uri" -> "playFromUri with ${won.words}"; "mediaId" -> "playFromMediaId with ${won.words}"; else -> "playFromSearch, ${won.words}" }}" + if (win > 0) " ($win earlier request${if (win > 1) "s" else ""} got no report in time; I cannot tell which request answered)" else ""
+      var mode = ""; var shuffleConfirmed: Boolean? = null; if (shuffle) { val r = setMode(m, "shuffle", "on"); shuffleConfirmed = r.confirmed; mode = " " + r.text; tr.add("shuffle", r.text) }
+      val fits: Boolean? = if (link.isNotEmpty() || kind in setOf("playlist", "genre")) null else run { val p = reported; val hay = Hands.norm("${p?.title} ${p?.artist} ${p?.album}"); val w = Hands.norm(q).split(' ').filter { it.length > 2 }; w.isEmpty() || w.count { hay.contains(it) } * 2 >= w.size }
+      return finish(opened, cameFromPip, tr, Did(true, "$said. ${words(reported)}$mode" + (if (kind == "playlist" || kind == "album") " I can see the song it reports, but its report does not verify the whole ${kind} queue." else "") + (if (fits == false) " That may not be what they asked for; check with them." else ""), nowData(reported).put("fits", fits ?: JSONObject.NULL).put("how", if (win == 0) won.how else JSONObject.NULL).put("shuffle", if (shuffle) shuffleConfirmed ?: JSONObject.NULL else JSONObject.NULL))) }
+    finally { if (mine) browser?.let { runCatching { it.disconnect() } }; live?.let { if (all.none { a -> a.packageName == it.packageName }) runCatching { it.unregisterCallback(cb) } } } }
+
+  /** After the player was shown on screen, go back to Pip if Android lets it. */
+  private suspend fun finish(opened: Boolean, cameFromPip: Boolean, tr: Trail, d: Did): Did { if (!opened || !cameFromPip) return d
+    val k = tr.add("return to Pip", "asked"); delay(600); runCatching { c.startActivity(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }; delay(700)
+    tr.set(k, if (Brain.front) "back in Pip" else "Android kept the player in front, so Pip stayed behind it")
+    return if (Brain.front) d else Did(d.ok, d.text + " Android kept the player on screen; Pip is behind it.", d.data) }
+  private fun stateName(s: Int?) = when (s) { PlaybackState.STATE_PLAYING -> "playing"; PlaybackState.STATE_PAUSED -> "paused"; PlaybackState.STATE_BUFFERING -> "buffering"; PlaybackState.STATE_STOPPED -> "stopped"; PlaybackState.STATE_ERROR -> "in an error state"; PlaybackState.STATE_NONE, null -> "no state reported"; else -> "state $s" }
+
+  /** Asks the player's media service to let Pip connect. A player that trusts Pip starts its session without being shown; most only accept apps they know. */
+  private suspend fun browse(pkg: String, tr: Trail): Pair<MediaController?, MediaBrowser?> {
+    val svc = runCatching { c.packageManager.queryIntentServices(Intent(android.service.media.MediaBrowserService.SERVICE_INTERFACE).setPackage(pkg), 0).firstOrNull()?.serviceInfo }.getOrNull()
+    if (svc == null) { tr.add("wake through its media service", "it shows none to Pip"); return null to null }
+    var ctrl: MediaController? = null; var failed = false; var b: MediaBrowser? = null
+    val k = tr.add("wake through its media service", "asked")
+    try { b = MediaBrowser(c, ComponentName(svc.packageName, svc.name), object : MediaBrowser.ConnectionCallback() {
+      override fun onConnected() { ctrl = runCatching { MediaController(c, b!!.sessionToken) }.getOrNull(); if (ctrl == null) failed = true }
+      override fun onConnectionFailed() { failed = true } }, null); b.connect() } catch (e: Exception) { failed = true }
+    until(2500) { ctrl != null || failed }
+    return if (ctrl != null) { tr.set(k, "accepted Pip, so its session is reachable without showing it"); ctrl to b } else { tr.set(k, if (failed) "refused Pip (players usually only accept apps they know)" else "no answer within 2.5 s"); runCatching { b?.disconnect() }; null to null } }
+  /** A play key sent to the player's own button receiver, which starts its session if it can. */
+  private suspend fun button(pkg: String, tr: Trail, left: () -> Long): MediaController? {
+    val rec = runCatching { c.packageManager.queryBroadcastReceivers(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg), 0).firstOrNull()?.activityInfo }.getOrNull()
+    if (rec == null) { tr.add("wake with the media button", "it shows no button receiver to Pip"); return null }
+    val k = tr.add("wake with the media button", "sent")
+    for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) runCatching { c.sendBroadcast(Intent(Intent.ACTION_MEDIA_BUTTON).setComponent(ComponentName(rec.packageName, rec.name)).putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(a, KeyEvent.KEYCODE_MEDIA_PLAY))) }
+    return if (until(minOf(2500L, maxOf(300L, left() - 12_000)), { all.any { it.packageName == pkg } })) { tr.set(k, "sent, and its session appeared"); all.firstOrNull { it.packageName == pkg } } else { tr.set(k, "sent, but no session appeared"); null } }
+
+  // ---- shuffle and repeat
+  class Mode(val sent: Boolean, val confirmed: Boolean?, val text: String)
+  private suspend fun modeDid(w: String, o: JSONObject): Did { val want = o.optString("state").trim().lowercase()
+    if (want !in setOf("on", "off", "all", "one") || (w == "shuffle" && want !in setOf("on", "off"))) return Did(false, "Say state on or off${if (w == "repeat") " (or one)" else ""}.")
+    if (!access) { Hands.ask(Need.MEDIA); return Did(false, "I can't see or steer any player: notification access is off. I've asked them to switch it on; try again once it is.", data("needs" to "media")) }
+    val m = ctl ?: return Did(false, "No player is running that I can steer, so I can't change $w; start something with music play first.", data("seen" to false))
+    val r = setMode(m, w, want); return Did(r.confirmed == true, r.text, data("sent" to r.sent, "confirmed" to r.confirmed)) }
+  private fun custom(m: MediaController) = runCatching { m.playbackState?.customActions.orEmpty() }.getOrDefault(emptyList())
+  private fun csig(m: MediaController) = custom(m).joinToString("|") { it.action + "=" + it.name + "/" + it.icon }
+  private suspend fun setMode(m: MediaController, feature: String, want: String): Mode { val app = Acts.label(m.packageName); val on = want != "off"; val shuf = feature == "shuffle"
+    val compat = runCatching { MediaControllerCompat(c, MediaSessionCompat.Token.fromToken(m.sessionToken)) }.getOrNull()
+    fun read(): Int = runCatching { if (shuf) compat?.shuffleMode else compat?.repeatMode }.getOrNull() ?: -1
+    val wantCode = if (shuf) (if (on) PlaybackStateCompat.SHUFFLE_MODE_ALL else PlaybackStateCompat.SHUFFLE_MODE_NONE) else when (want) { "one" -> PlaybackStateCompat.REPEAT_MODE_ONE; "off" -> PlaybackStateCompat.REPEAT_MODE_NONE; else -> PlaybackStateCompat.REPEAT_MODE_ALL }
+    val acts = custom(m).map { it.action to it.name.toString() }; val (id, how) = if (!shuf && want == "one") null to "none" else Modes.choose(acts, feature, on); val sig0 = csig(m); val n0 = heard
+    val flag = runCatching { m.playbackState?.actions ?: 0L }.getOrDefault(0L).let { it and (if (shuf) PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE else PlaybackStateCompat.ACTION_SET_REPEAT_MODE) != 0L }
+    val word = if (shuf) "Shuffle" else "Repeat"; val state = if (on) (if (want == "one") "repeating one" else "on") else "off"
+    if (how == "already") return Mode(false, true, "$word is already $state in $app: it only offers the button for the other way.")
+    if (id != null) { val a = custom(m).first { it.action == id }; m.transportControls.sendCustomAction(a, a.extras)
+      val seen = until(2500) { heard > n0 && (csig(m) != sig0 || read() == wantCode) }; val now = read()
+      return when { now == wantCode -> Mode(true, true, "$word is $state in $app: pressed its own \"${a.name}\" button and the player reports it.")
+        seen && how == "sets" && Modes.choose(custom(m).map { it.action to it.name.toString() }, feature, on).second == "already" -> Mode(true, true, "$word is $state in $app: pressed its own \"${a.name}\" button and the player's controls changed to match.")
+        seen -> Mode(true, null, "I pressed $app's \"${a.name}\" button and its controls changed, but it doesn't say whether $word is now $state, so look in $app to be sure.")
+        else -> Mode(true, null, "I pressed $app's \"${a.name}\" button, but it reported nothing back, so I can't tell whether $word is $state; the person can set it in $app.") } }
+    // no button of its own: the standard Android request that players built on the media library understand
+    if (compat == null) return Mode(false, null, "$app gives other apps no way to set $feature, so the person has to set it in $app.")
+    if (shuf) compat.transportControls.setShuffleMode(wantCode) else compat.transportControls.setRepeatMode(wantCode)
+    val seen = until(2500) { read() == wantCode || csig(m) != sig0 }; val now = read()
+    return when { now == wantCode -> Mode(true, true, "$word is $state in $app: the standard request worked and the player reports it.")
+      seen -> Mode(true, null, "I sent the standard $feature request and $app's controls changed, but it doesn't say whether $word is now $state, so look in $app to be sure.")
+      flag -> Mode(true, null, "I sent the standard $feature request ($app lists it), but it reported nothing back, so I can't tell whether $word is $state; the person can set it in $app.")
+      else -> Mode(true, null, "$app publishes no $feature control to other apps and I can't read its $feature state; I sent the standard request anyway, and if it didn't listen the person has to set $word in $app.") } }
+
+  // ---- the music Pip knows by name
+  private fun known(w: String, o: JSONObject): Did { val label = o.optString("label").trim(); val b = Known.book
+    return when (w) {
+      "known" -> { val k = b.kept(); val n = b.all().size - k.size
+        if (k.isEmpty()) Did(true, "No music is kept yet. Ask them to share a playlist or album from their music app to Pip (Share, then Pip) and say what to call it${if (n > 0) "; $n link${if (n > 1) "s" else ""} that worked before are remembered" else ""}.", data("known" to org.json.JSONArray(), "recent" to n))
+        else Did(true, "Known music: " + k.joinToString("; ") { "\"${it.name}\" (${it.kind.ifEmpty { "music" }})" } + ".", data("known" to org.json.JSONArray(k.map { JSONObject().put("name", it.name).put("kind", it.kind).put("app", it.pkg.takeIf { p -> p.isNotEmpty() }?.let(Acts::label) ?: JSONObject.NULL).put("worked_with", it.via.ifEmpty { JSONObject.NULL }) }), "recent" to n)) }
+      "remember" -> { val r = b.add(label, o.optString("link").trim(), MusicLinks.kindWord(o.optString("kind"))); Did(r.startsWith("Kept") || r.startsWith("Updated"), r) }
+      "rename" -> { val r = b.rename(label, o.optString("to")); Did(r.startsWith("Renamed"), r) }
+      else -> { val r = b.remove(label); Did(r.startsWith("Forgot"), r) } } }
+
+  // ---- the music check, for a real phone: what the player shows and what the last request did, with no songs or names
+  private suspend fun check(o: JSONObject): Did { val named = o.optString("name").takeIf { it.isNotEmpty() }?.let { Acts.find(it).firstOrNull()?.pkg }
+    val pkg = named ?: ctl?.packageName ?: Store.prefs.getString("tune_app", null) ?: player(); val L = mutableListOf<String>(); val d = JSONObject()
+    L += "Notification access: " + if (access) "on." else "OFF. Nothing else works well without it, so ask them to switch it on first."; d.put("access", access); if (!access) Hands.ask(Need.MEDIA)
+    if (pkg == null) L += "Player: none known yet (nothing has played through Pip, and no music app answers play-from-search)." else {
+      val pi = runCatching { c.packageManager.getPackageInfo(pkg, 0) }.getOrNull()
+      L += "Player: ${Acts.label(pkg)} ($pkg), version ${pi?.versionName ?: "unknown"}${pi?.let { " (build ${it.longVersionCode})" } ?: ""}."; d.put("player", pkg).put("version", pi?.versionName ?: JSONObject.NULL)
+      val m = all.firstOrNull { it.packageName == pkg }
+      if (m == null) L += "Session: not running, so there is nothing to read; the next play request shows how it wakes (media service, media button, then opening it)."
+      else { val st = m.playbackState; val acts = st?.actions ?: 0L
+        L += "Session: running, ${stateName(st?.state)}."
+        L += "Standard actions it publishes: ${Modes.actionNames(acts).joinToString(", ").ifEmpty { "none" }}. Play from link: ${if (acts and Plan.FROM_URI != 0L) "listed" else "not listed"}, from media id: ${if (acts and Plan.FROM_ID != 0L) "listed" else "not listed"}, from search: ${if (acts and Plan.FROM_SEARCH != 0L) "listed" else "not listed"} (a player may still handle what it doesn't list)."
+        val ca = custom(m); L += "Custom actions: ${if (ca.isEmpty()) "none" else ca.joinToString("; ") { "${it.action} (\"${it.name}\")" }}."
+        val sh = Modes.choose(ca.map { it.action to it.name.toString() }, "shuffle", true).second; val rp = Modes.choose(ca.map { it.action to it.name.toString() }, "repeat", true).second
+        L += "Shuffle: ${when (sh) { "none" -> "no button of its own"; "already" -> "its button offers only 'off', so it is on now"; "sets" -> "has an on/off button"; else -> "has a button that toggles (state not readable)" }}. Repeat: ${when (rp) { "none" -> "no button of its own"; "already" -> "its button offers only 'off', so it is on now"; "sets" -> "has an on/off button"; else -> "has a button that toggles (state not readable)" }}."
+        val cm = runCatching { MediaControllerCompat(c, MediaSessionCompat.Token.fromToken(m.sessionToken)) }.getOrNull(); val sm = runCatching { cm?.shuffleMode }.getOrNull() ?: -1; val rm = runCatching { cm?.repeatMode }.getOrNull() ?: -1
+        L += "Standard shuffle/repeat state readable: ${if (sm >= 0 || rm >= 0) "yes (shuffle $sm, repeat $rm)" else "no"}."
+        d.put("state", stateName(st?.state)).put("actions", org.json.JSONArray(Modes.actionNames(acts))).put("custom", org.json.JSONArray(ca.map { it.action + " | " + it.name })).put("shuffle_button", sh).put("repeat_button", rp) }
+      val svc = runCatching { c.packageManager.queryIntentServices(Intent(android.service.media.MediaBrowserService.SERVICE_INTERFACE).setPackage(pkg), 0).isNotEmpty() }.getOrDefault(false)
+      val rcv = runCatching { c.packageManager.queryBroadcastReceivers(Intent(Intent.ACTION_MEDIA_BUTTON).setPackage(pkg), 0).isNotEmpty() }.getOrDefault(false)
+      L += "Ways to wake it unseen: media service ${if (svc) "present" else "not shown to Pip"}, media button receiver ${if (rcv) "present" else "not shown to Pip"}."; d.put("media_service", svc).put("button_receiver", rcv)
+      if (svc && m != null) { val k = browse(pkg, Trail()); L += "Media service test: ${if (k.first != null) "it accepts Pip." else "it refused Pip or did not answer."}"; k.second?.let { runCatching { it.disconnect() } }; d.put("service_accepts_pip", k.first != null) } }
+    val t = last(); if (t == null) L += "Last play request: none yet." else { val ago = (System.currentTimeMillis() - t.at) / 60_000
+      L += "Last play request (${if (ago < 1) "just now" else "$ago min ago"}, ${when (t.ok) { true -> "worked"; false -> "did not work"; null -> "unfinished" }}):" + t.s.withIndex().joinToString("") { "\n  ${it.index + 1}. ${it.value.first}: ${it.value.second}" }
+      d.put("last", t.json()) }
+    L += "Known music kept: ${Known.book.kept().size}."
+    return Did(true, L.joinToString("\n"), d) }
   /** The app that opens this link, unless it is only a chooser. */
   private fun opener(link: String) = c.packageManager.resolveActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)), 0)?.activityInfo?.packageName?.takeIf { it != "android" }
   private fun player() = c.packageManager.queryIntentActivities(Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH), 0).map { it.activityInfo.packageName }.distinct().singleOrNull()

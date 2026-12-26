@@ -248,8 +248,9 @@ object Party {
 
   // ---- the setting's line
   @Composable fun Note(s: Skin) { val a = LocalContext.current as? android.app.Activity
+    val access = androidx.compose.runtime.remember(PermissionReturn.revision) { Tunes.access }
     BasicText(if (wanted) "When music plays on this phone, I have a little dance in my lights. Not for podcasts, videos or calls." else "I stay still when music plays.", style = s.t(17))
-    if (wanted && !Tunes.access) { BasicText("I can't see music from other apps until I have notification access.", style = s.t(17)); Btn(Need.MEDIA.fix, s, Modifier.fillMaxWidth()) { a?.let { Acts.fix(it, Need.MEDIA) } } } }
+    if (wanted && !access) { BasicText("I can't see music from other apps until I have notification access. " + MUSIC_ACCESS, style = s.t(17)); Btn(Need.MEDIA.fix, s, Modifier.fillMaxWidth()) { a?.let { Acts.fix(it, Need.MEDIA) } } } }
 
   /**
    * The level of the phone's own sound, from a Visualizer on the output mix. Opened only with the microphone

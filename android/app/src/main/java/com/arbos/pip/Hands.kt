@@ -15,7 +15,7 @@ fun data(vararg p: Pair<String, Any?>) = JSONObject().apply { p.forEach { (k, v)
 /** Something he needs from the person first, in his own words, and the button that leads there. */
 enum class Need(val say: String, val fix: String) {
   CALENDAR("May I look at your calendar? Then I can tell you what's coming, and put things in it for you.", "Yes, look"),
-  MEDIA("To see what's playing and steer it, I need notification access. I only ever look at the music player, never at your messages.", "Open that switch"),
+  MEDIA("To see what's playing and steer it, I need notification access. Android’s switch covers all notifications. I only use it for the music player, never your messages.", "Open that switch"),
   SCREEN("To tap through apps for you, switch me on under Accessibility. I only touch the screen when you ask, and you can stop me any time.", "Open that switch") }
 
 /**
@@ -102,8 +102,11 @@ object Hands {
   /** Asks for a permission where they will see it: in the app, or with a notice when he is out of sight. */
   fun ask(n: Need) { need = n; if (!Brain.front) notice(n.say, openApp(Store.app)) }
   /** Shows another app. Android allows that only while Pip is in view or using the screen; otherwise a notice opens it with one tap. Null means it opened. */
-  fun show(i: Intent, what: String): Did? { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    if (Brain.front || Screen.on) return try { Store.app.startActivity(i); null } catch (e: ActivityNotFoundException) { Did(false, "Nothing on this phone can open that.", data("missing" to true)) } catch (e: SecurityException) { Did(false, "Android didn't let me open that.") }
+  fun show(i: Intent, what: String, stayWithPip: Boolean = false): Did? {
+    // Keep a music wake-up in Pip's visible task. A separate background task cannot return on newer Android.
+    val host = MainActivity.current.get()?.takeIf { Brain.front && stayWithPip }
+    if (host == null) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) else i.flags = i.flags and (Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT).inv()
+    if (Brain.front || Screen.on) return try { if (host != null) host.startActivityForResult(i, 908) else Store.app.startActivity(i); null } catch (e: ActivityNotFoundException) { Did(false, "Nothing on this phone can open that.", data("missing" to true)) } catch (e: SecurityException) { Did(false, "Android didn't let me open that.") }
     if (Store.app.packageManager.resolveActivity(i, 0) == null) return Did(false, "Nothing on this phone can open that.", data("missing" to true))
     notice("Tap and I'll open $what.", PendingIntent.getActivity(Store.app, i.toUri(0).hashCode(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
     return Did(false, "Pip was out of sight, and Android only lets an app open others while it is in view. I put up a notice instead; one tap on it opens $what. Tell them.", data("tap" to true)) }

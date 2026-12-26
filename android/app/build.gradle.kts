@@ -6,7 +6,7 @@ val local = Properties().apply { rootProject.file("local.properties").takeIf { i
 android {
   namespace = "com.arbos.pip"
   compileSdk { version = release(37) { minorApiLevel = 2 } }
-  defaultConfig { applicationId = "com.arbos.pip"; minSdk = 33; targetSdk = 36; versionCode = 19; versionName = "0.13"
+  defaultConfig { applicationId = "com.arbos.pip"; minSdk = 33; targetSdk = 36; versionCode = 20; versionName = "0.14"
     buildConfigField("String", "BRAIN_URL", "\"" + providers.gradleProperty("BRAIN_URL").orElse("").get() + "\"")
     buildConfigField("boolean", "OWN_MIND", providers.gradleProperty("OWN_MIND").orElse("false").get().toBoolean().toString())
     buildConfigField("boolean", "SCREEN", (!play).toString())
@@ -49,6 +49,7 @@ dependencies {
   implementation("androidx.compose.animation:animation")
   implementation("androidx.activity:activity-compose:1.11.0")
   implementation("androidx.core:core-ktx:1.17.0")
+  implementation("androidx.media:media:1.8.0")   // MediaControllerCompat: the standard shuffle and repeat requests that players built on the media library understand
   implementation("com.squareup.okhttp3:okhttp:5.5.1")
   implementation("com.google.firebase:firebase-messaging:26.0.3")
   implementation("androidx.fragment:fragment:1.8.9")   // newer than the one Firebase brings; the permission dialogs need it

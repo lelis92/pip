@@ -156,7 +156,7 @@ object Acts {
   private val torch get() = runCatching { val cm = c.getSystemService(CameraManager::class.java); cm.cameraIdList.any { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true } }.getOrDefault(false)
   fun abilities(): List<Ability> = listOf(
     Ability("Open apps and links", true, "Any app on this phone, and any link"),
-    Ability("Music", Tunes.access, if (Tunes.access) "I can see what's playing and steer it, in any player" else "I can start music, but can't see or steer it yet", Need.MEDIA),
+    Ability("Music", Tunes.access, if (Tunes.access) "I can read the player's reports and ask it to play, skip or shuffle; what works depends on the player" else "Switch on notification access so I can ask the player and see whether it listened", Need.MEDIA),
     Ability("Alarms and timers", clockApp(AlarmClock.ACTION_SET_ALARM) != null, clockApp(AlarmClock.ACTION_SET_ALARM)?.let { "In ${label(it)}" } ?: "There's no clock app here that takes alarms"),
     Ability("Calendar", calOk, if (calOk) "Every calendar this phone syncs" else "I can't see it yet", Need.CALENDAR),
     Ability(if (torch) "Torch, volume and battery" else "Volume and battery", true, if (torch) "Always" else "Always. This phone has no torch I can reach"),
@@ -165,7 +165,7 @@ object Acts {
   fun abilitiesDid(): Did { val l = abilities(); return Did(true, l.joinToString("\n") { "${it.title}: ${if (it.on) "on" else "off"}. ${it.state}." }, JSONObject().apply { l.forEach { put(it.title, it.on) } }) }
   fun granted(n: Need) = when (n) { Need.CALENDAR -> calOk; Need.MEDIA -> Tunes.access; Need.SCREEN -> Screen.on || Screen.enabled() }
   /** The right page for each switch. */
-  fun fix(a: android.app.Activity, n: Need) { fun go(vararg i: Intent) { for (x in i) if (runCatching { a.startActivity(x) }.isSuccess) return }
+  fun fix(a: android.app.Activity, n: Need) { PermissionReturn.leaving(n); fun go(vararg i: Intent) { for (x in i) if (runCatching { a.startActivity(x) }.isSuccess) return }
     when (n) { Need.CALENDAR -> (a as? MainActivity)?.askCalendar()
       Need.MEDIA -> go(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, ComponentName(a, Ears::class.java).flattenToString()), Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
       Need.SCREEN -> go(Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").putExtra(Intent.EXTRA_COMPONENT_NAME, Screen.component.flattenToString()), Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }

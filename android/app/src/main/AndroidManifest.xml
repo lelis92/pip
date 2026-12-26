@@ -26,7 +26,11 @@
     <intent><action android:name="android.intent.action.SHOW_ALARMS"/></intent>
     <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>
     <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="http"/></intent>
-    <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="spotify"/></intent></queries>
+    <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="spotify"/></intent>
+    <!-- music players: so that Pip can see which ones can be woken without being shown -->
+    <intent><action android:name="android.media.browse.MediaBrowserService"/></intent>
+    <intent><action android:name="android.intent.action.MEDIA_BUTTON"/></intent>
+    <package android:name="com.spotify.music"/><package android:name="com.spotify.lite"/><package android:name="com.google.android.apps.youtube.music"/><package android:name="deezer.android.app"/><package android:name="com.aspiro.tidal"/><package android:name="com.apple.android.music"/></queries>
   <application android:name=".PipApp" android:label="Pip" android:icon="@mipmap/ic_launcher" android:theme="@style/App" android:allowBackup="false">
     <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:windowSoftInputMode="adjustResize" android:screenOrientation="portrait" android:configChanges="uiMode">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
