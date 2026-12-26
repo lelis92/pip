@@ -115,6 +115,7 @@ def test_no_user_systemd_falls_back(tmp_path, monkeypatch):
     def run(cmd, **k):
         calls.append(cmd[2:]); return subprocess.CompletedProcess(cmd, 1, "", "Failed to connect to user scope bus via local transport: $DBUS_SESSION_BUS_ADDRESS and $XDG_RUNTIME_DIR not defined")
     monkeypatch.setattr(compat, "detached", lambda cmd, log=None, **k: started.append(cmd))
+    monkeypatch.setattr(autostart.platform, "system", lambda: "Linux")
     how, why = autostart.install(Path("/py"), ["--folder", "/f"], tmp_path, "Linux", run, tmp_path)
     assert how == "detached" and "no systemd of its own" in why and started and started[0][-2:] == ["--kept", "detached"]
     assert autostart.desktop_path(tmp_path).exists() and not autostart.unit_path(tmp_path).exists()
