@@ -96,6 +96,6 @@ class Sky : Pastime("sky") {
       return }
     if (c != null) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Btn("Rename", s, Modifier.weight(1f)) { edit = c.name }; Btn("Take it out", s, Modifier.weight(1f)) { sure = true } }
     if (Kept.shapes.isNotEmpty()) { BasicText("Our shapes", style = s.t(15, 700))
-      FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Kept.shapes.asReversed().forEach { x -> Chip(x.name.ifBlank { "No name yet" }, x.id == chosen, s) { find(x) } } } }
+      val all = Kept.shapes.asReversed(); Options(all.map { it.name.ifBlank { "No name yet" } }, s, { all[it].id == chosen }) { find(all[it]) } }
     BasicText("Join some stars for me", Modifier.clickable(role = Role.Button) { auto() }.heightIn(min = 48.dp).wrapContentHeight(), s.t(16, 700)) }
 }

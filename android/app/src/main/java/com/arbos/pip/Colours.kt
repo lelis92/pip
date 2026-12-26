@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.*
@@ -50,10 +51,8 @@ object Colours {
   val paper = if (Colours.black) Colours.skin(Colours.Place.QUESTION) else s
   Box(Modifier.fillMaxWidth().then(if (Colours.black) Modifier.background(paper.paper, RoundedCornerShape(8.dp)).padding(16.dp) else Modifier)) { content(paper) }
 }
-@Composable fun ColourPicker(s: Skin) {
-  FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    Hues.forEachIndexed { i, (name, value) -> val on = Brain.hue == i
-      Box(Modifier.size(46.dp).semantics { contentDescription = name; selected = on }.border(if (on) 3.dp else 1.dp, s.ink, RoundedCornerShape(6.dp)).padding(if (on) 6.dp else 4.dp).background(Color(value), RoundedCornerShape(3.dp)).clickable(role = Role.RadioButton) { Colours.pick(i) })
-    }
-  }
-}
+/** The seven colours as equal squares: one row when seven fit at a full touch size, else four and three, in the middle. */
+@Composable fun ColourPicker(s: Skin) = BoxWithConstraints(Modifier.fillMaxWidth()) { val one = maxWidth >= 48.dp * Hues.size + 4.dp * (Hues.size - 1)
+  Column(Modifier.fillMaxWidth().semantics { selectableGroup() }, Arrangement.spacedBy(6.dp)) { (if (one) listOf(Hues.indices.toList()) else listOf((0..3).toList(), (4 until Hues.size).toList())).forEach { r ->
+    Row(Modifier.fillMaxWidth(), if (one) Arrangement.SpaceBetween else Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) { r.forEach { i -> val (name, value) = Hues[i]; val on = Brain.hue == i
+      Box(Modifier.size(if (one) 48.dp else 56.dp).semantics { contentDescription = name; selected = on }.border(if (on) 3.dp else 1.dp, s.ink, RoundedCornerShape(6.dp)).padding(if (on) 6.dp else 4.dp).background(Color(value), RoundedCornerShape(3.dp)).clickable(role = Role.RadioButton) { Colours.pick(i) }) } } } } }

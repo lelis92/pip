@@ -135,21 +135,16 @@ object Kept {
     Brain.memory = c; Brain.status = first; Brain.scope.launch { delay(2800); if (Brain.memory === c) Brain.status = then; delay(2600); if (Brain.memory === c) { Brain.memory = null; delay(700); Brain.settle() } } }
 }
 
-/** Settings: everything the pastimes keep, and one way to forget it, asked once. */
-@Composable fun MadePage(s: Skin) { Kept.ensure(); var sure by remember { mutableStateOf(false) }
+/** Settings, What we made: one line for each pastime, the whole list behind it, and one way to forget it all. */
+@Composable fun MadePage(s: Skin) { Kept.ensure(); var open by remember { mutableStateOf<Info?>(null) }
   val p = Kept.plants; val sh = Kept.shapes; val tu = Kept.tunes
-  if (Kept.empty) BasicText("Nothing yet. What we make in Play stays here, on this phone.", style = s.t(18, 700, lh = 1.28f))
-  else {
-    Section("Our garden", s, if (p.isEmpty()) listOf("Nothing planted yet") else p.map { "${Kept.kindName(it.kind)}, planted ${Kept.day(it.at)}. ${Kept.stageWords(it.kind, it.stage()).replaceFirstChar { c -> c.uppercase() }}" })
-    Section("Our sky", s, if (sh.isEmpty()) listOf("No shapes yet") else sh.map { (it.name.ifBlank { "A shape without a name" }) + ", made ${Kept.day(it.at)}" })
-    Section("Our tunes", s, listOf(if (tu.isEmpty()) "None yet" else if (tu.size == 1) "One tune, from ${Kept.bare(tu[0].at)}" else "${tu.size} tunes, the newest from ${Kept.bare(tu.last().at)}"))
-    Section("Sand and breathing", s, listOf(if (Kept.sand != null) "One sand pattern kept" else "No sand pattern kept", if (Kept.breathAt == 0L) "We haven't breathed together yet" else "Breathing at ${Breath.words(Kept.pace)}, last ${Kept.day(Kept.breathAt)}"))
-    BasicText("All of this stays on this phone. Your agent hears about it only if it asks.", style = s.t(17))
-    if (!sure) Btn("Forget all of it", s, Modifier.fillMaxWidth()) { sure = true }
-    else Column(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      BasicText("Forget our garden, our sky, our tunes and the sand? They can't come back.", style = s.t(20, 800, lh = 1.22f))
-      Btn("Yes, forget them", s, Modifier.fillMaxWidth(), fill = true) { Kept.forget(); sure = false }
-      Btn("Keep them", s, Modifier.fillMaxWidth()) { sure = false } }
-  } }
-@Composable private fun Section(title: String, s: Skin, lines: List<String>) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-  BasicText(title, Modifier.semantics { heading() }, s.t(22, 800, lh = 1.15f)); lines.take(30).forEach { BasicText(it, style = s.t(17, 500, lh = 1.3f)) }; if (lines.size > 30) BasicText("and ${lines.size - 30} more", style = s.t(17)) }
+  if (Kept.empty) { BasicText("Nothing yet. What we make in Play stays here, on this phone.", style = s.line()); return }
+  BasicText("All of this stays on this phone.", style = s.line())
+  val garden = Info("Our garden", if (p.isEmpty()) listOf("Nothing planted yet") else p.take(30).map { "${Kept.kindName(it.kind)}, planted ${Kept.day(it.at)}. ${Kept.stageWords(it.kind, it.stage()).replaceFirstChar { c -> c.uppercase() }}" })
+  val sky = Info("Our sky", if (sh.isEmpty()) listOf("No shapes yet") else sh.take(30).map { (it.name.ifBlank { "A shape without a name" }) + ", made ${Kept.day(it.at)}" })
+  Setting("Our garden", s, if (p.isEmpty()) "Nothing planted yet" else if (p.size == 1) "1 plant" else "${p.size} plants", icon = Glyphs.LEAF, open = if (p.isEmpty()) null else ({ open = garden }))
+  Setting("Our sky", s, if (sh.isEmpty()) "No shapes yet" else if (sh.size == 1) "1 shape" else "${sh.size} shapes", icon = Glyphs.MOON, open = if (sh.isEmpty()) null else ({ open = sky }))
+  Setting("Our tunes", s, if (tu.isEmpty()) "None yet" else if (tu.size == 1) "One, from ${Kept.bare(tu[0].at)}" else "${tu.size}, the newest from ${Kept.bare(tu.last().at)}", icon = Glyphs.MUSIC)
+  Setting("Sand and breathing", s, listOfNotNull(if (Kept.sand != null) "A sand pattern" else null, if (Kept.breathAt == 0L) null else Breath.short(Kept.pace)).joinToString(", ").ifEmpty { "Nothing kept yet" }, icon = Glyphs.WAVES)
+  open?.let { InfoSheet(it) { open = null } }
+  Destructive("Forget all of it", "Forget what we made?", "Yes, forget them", s, listOf("Our garden, our sky, our tunes and the sand.", "They can't come back.")) { Kept.forget() } }

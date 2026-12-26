@@ -59,10 +59,16 @@ class Skin(val ink: Color, val paper: Color) { fun t(size: Int, weight: Int = 50
       for (j in 0..ny) for (i in 0..nx) { val r = ((c.value * 1.25f - i / nx.toFloat()) * 5f).coerceIn(0f, 1f) * u * .8f; if (r > .3f) drawRect(a, Offset(i * u + (u - r) / 2, j * u + (u - r) / 2), Size(r, r)) } }
     .heightIn(min = 54.dp).padding(horizontal = 16.dp), Alignment.Center) { BasicText(label, style = s.t(18, 700, if (fill) s.paper else s.ink, 1.2f)) } }
 
-@Composable private fun Pixels(rows: List<String>, label: String, c: Color, m: Modifier = Modifier, f: () -> Unit) { val b = buzz()
-  Canvas(m.size(52.dp).clip(CircleShape).clickable(role = Role.Button) { b(Hap.CONTEXT_CLICK); f() }.semantics { contentDescription = label }) { val u = 2.6.dp.toPx(); val x0 = (size.width - u * rows[0].length) / 2; val y0 = (size.height - u * rows.size) / 2
-    rows.forEachIndexed { j, r -> r.forEachIndexed { i, x -> if (x == '1') drawRect(c, Offset(x0 + i * u, y0 + j * u), Size(u * .88f, u * .88f)) } } } }
-private val GEAR = listOf("000011000", "111111111", "000011000", "000000000", "011000000", "111111111", "011000000"); private val PLUS = listOf("0001000", "0001000", "0001000", "1111111", "0001000", "0001000", "0001000")
+/** A pixel button of the top bar and the writing line: 52 dp, lights 2.6 dp apart. Pressed it dims a little; disabled, more. */
+@Composable internal fun Pixels(rows: List<String>, label: String, c: Color, m: Modifier = Modifier, enabled: Boolean = true, hint: String? = null, f: () -> Unit) { val b = buzz(); val src = remember { MutableInteractionSource() }; val press by src.collectIsPressedAsState()
+  val a by animateFloatAsState(if (!enabled) .35f else if (press) .55f else 1f, tween(120))
+  Canvas(m.size(52.dp).clip(CircleShape).clickable(src, null, enabled = enabled, role = Role.Button, onClickLabel = hint) { b(Hap.CONTEXT_CLICK); f() }.semantics { contentDescription = label }) { val u = 2.6.dp.toPx(); val x0 = (size.width - u * rows[0].length) / 2; val y0 = (size.height - u * rows.size) / 2
+    rows.forEachIndexed { j, r -> r.forEachIndexed { i, x -> if (x == '1') drawRect(c.copy(alpha = c.alpha * a), Offset(x0 + i * u, y0 + j * u), Size(u * .88f, u * .88f)) } } } }
+/** The games: a small game pad, not a triangle, so it is never taken for music or for Send. */
+internal val PAD = listOf("0011111111100", "0100000000010", "1001000000101", "1011100000001", "1001000010001", "1000011100001", "0111100011110")
+/** Send: a small triangle with a notch, pointing right. */
+internal val SEND = listOf("100000000", "111000000", "111110000", "011111100", "000111111", "011111100", "111110000", "111000000", "100000000")
+internal val GEAR = listOf("000011000", "111111111", "000011000", "000000000", "011000000", "111111111", "011000000"); private val PLUS = listOf("0001000", "0001000", "0001000", "1111111", "0001000", "0001000", "0001000")
 private val MIC = listOf("000111000", "000111000", "000111000", "010111010", "010111010", "011000110", "001111100", "000010000", "000111000")
 
 @Composable fun Field(v: String, set: (String) -> Unit, hint: String, s: Skin, m: Modifier = Modifier, focus: (Boolean) -> Unit = {}, send: () -> Unit) =
@@ -75,9 +81,10 @@ private val MIC = listOf("000111000", "000111000", "000111000", "010111010", "01
   fun send() { if (v.isNotBlank() || h != null) { val t = v; v = ""; fm.clearFocus(); Brain.typed = -1; Brain.tell(t) } }
   LaunchedEffect(f, v) { Brain.typing(if (f) v.length else -1) }
   Column { if (h != null) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.ink, Edge).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) { BasicText(h.name, Modifier.weight(1f), s.t(16, 700), maxLines = 1, overflow = TextOverflow.Ellipsis); BasicText("Spit it out", Modifier.clickable(role = Role.Button) { h.file?.delete(); Brain.held = null; Brain.rest() }.padding(14.dp), s.t(16, 700)) }
-    Row(verticalAlignment = Alignment.CenterVertically) { if (h == null && v.isEmpty()) Pixels(PLUS, "Add a photo", s.ink, Modifier.offset(x = (-14).dp), photo)
+    Row(verticalAlignment = Alignment.CenterVertically) { if (h == null && v.isEmpty()) Pixels(PLUS, "Add a photo", s.ink, Modifier.offset(x = (-14).dp), f = photo)
       Field(v, { v = it }, if (h != null) "What should I do with it?" else "Talk to Pip", s, Modifier.weight(1f).focusRequester(fr), { f = it }) { send() }
-      if (v.isNotBlank() || h != null) Btn("Send", s, fill = true) { send() } else Pixels(MIC, "Talk", s.ink, Modifier.offset(x = 14.dp)) { fm.clearFocus(); talk(false) } } } }
+      // the same 52 dp place for both, so nothing moves when Send comes
+      if (v.isNotBlank() || h != null) Pixels(SEND, "Send", s.ink, Modifier.offset(x = 14.dp)) { send() } else Pixels(MIC, "Talk", s.ink, Modifier.offset(x = 14.dp)) { fm.clearFocus(); talk(false) } } } }
 
 @Composable fun Attachment(m: Msg, s: Skin, view: (Msg) -> Unit) { val f = m.file ?: return
   if (m.mime?.startsWith("image/") == true) { val bm by produceState<ImageBitmap?>(null, f) { value = withContext(Dispatchers.IO) { runCatching { android.graphics.ImageDecoder.decodeBitmap(android.graphics.ImageDecoder.createSource(java.io.File(f))) { d, i, _ -> val k = max(i.size.width, i.size.height) / 1100f; if (k > 1) d.setTargetSize(max(1, (i.size.width / k).toInt()), max(1, (i.size.height / k).toInt())) }.asImageBitmap() }.getOrNull() } }
@@ -99,7 +106,7 @@ private val MIC = listOf("000111000", "000111000", "000111000", "010111010", "01
         else -> Btn(o.label, s, Modifier.fillMaxWidth(), start = !q.approval) { b(Hap.CONFIRM); Brain.answer(m, o.value, o.label) } } }
       if (q.many) Btn("Done", s, Modifier.fillMaxWidth(), fill = true) { if (picked.isNotEmpty()) Brain.answer(m, picked.toList(), picked.joinToString()) }
       if (!q.approval) { val o = other; if (o == null) Btn("Something else", s, Modifier.fillMaxWidth(), start = true) { other = "" }
-        else Row(verticalAlignment = Alignment.CenterVertically) { val fr = remember { FocusRequester() }; LaunchedEffect(Unit) { fr.requestFocus() }; val go = { if (o.isNotBlank()) Brain.answer(m, o.trim(), o.trim()) }; Field(o, { other = it }, "Your answer", s, Modifier.weight(1f).focusRequester(fr), send = go); Btn("Send", s, fill = true) { go() } } }
+        else Row(verticalAlignment = Alignment.CenterVertically) { val fr = remember { FocusRequester() }; LaunchedEffect(Unit) { fr.requestFocus() }; val go = { if (o.isNotBlank()) Brain.answer(m, o.trim(), o.trim()) }; Field(o, { other = it }, "Your answer", s, Modifier.weight(1f).focusRequester(fr), send = go); Pixels(SEND, "Send", s.ink, Modifier.offset(x = 14.dp), enabled = o.isNotBlank()) { go() } } }
       BasicText("Ask me later", Modifier.clickable(role = Role.Button) { b(Hap.CONTEXT_CLICK); Brain.later(m) }.heightIn(min = 48.dp).wrapContentHeight().padding(end = 24.dp), s.t(17, 700)) } } }
 @Composable private fun SelectionLess(c: @Composable () -> Unit) = Box(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) { c() }
 
@@ -192,7 +199,7 @@ private enum class Panel { MEET, FOCUS, HELLO, CARD, PAST, NOW, SHELF, DEMO, PLA
   LaunchedEffect(Unit) { var l = withFrameNanos { it }; while (true) { withFrameNanos { val d = ((it - l) / 1e9f).coerceAtMost(.05f); l = it; clock.floatValue += d * if (Brain.calm) .22f else 1f }; Party.pace() } }
   LaunchedEffect(Brain.mood) { if (Brain.mood == Mood.IDLE && !Meet.on) { val p = if (Brain.night) 11_000L else Heart.patience; delay(p / 2); Brain.whim(); delay(p / 2); Brain.doze() } }
   LaunchedEffect(open, past, shelf) { Brain.covered = open || past || shelf }
-  val go: (String) -> Unit = { k -> when (k) { "remind" -> Brain.draft = "Remind me in ten minutes to stretch"; "voice" -> talk(false); "photo" -> photo(); "paper" -> wallpaper(c0); "widget" -> pinFace(c0); "first" -> { first = Page.FIRST; open = true }; "temper" -> { first = Page.CHARACTER; open = true }; "connections" -> { first = Page.CONNECT; open = true } } }
+  val go: (String) -> Unit = { k -> when (k) { "remind" -> Brain.draft = "Remind me in ten minutes to stretch"; "voice" -> talk(false); "photo" -> photo(); "paper" -> wallpaper(c0); "widget" -> pinFace(c0); "first" -> { first = Page.FIRST; open = true }; "temper" -> { first = Page.CHARACTER; open = true }; "connections" -> { first = Page.CAN; open = true } } }
   BackHandler(open || past || shelf || Brain.focus != null || Brain.ask != null && Brain.pairing == null) { if (open) open = false else if (Brain.demo != null) Brain.later(Brain.demo!!) else if (shelf) shelf = false else if (Brain.focus != null) Brain.focus = null else if (past) { past = false; Brain.chatAt = null } else Brain.ask?.let { Brain.later(it) } }
   val demo = Brain.demo; LaunchedEffect(Brain.pairing) { if (Brain.pairing != null) { shelf = false; Brain.demo = null } }
   val asking = if (shelf) demo?.open == true else !past && Play.on == null && Brain.paired && Brain.pairing == null && !Meet.on && Brain.ask != null; val inv by animateFloatAsState(if (asking) 1f else 0f, tween(if (Brain.calm) 200 else 1050, easing = Ease)); val dark by remember { derivedStateOf { inv > .42f } }
@@ -236,93 +243,136 @@ private enum class Panel { MEET, FOCUS, HELLO, CARD, PAST, NOW, SHELF, DEMO, PLA
         val n = sin(i * 12.9898f + j * 78.233f) * 43758.547f; val k = 1 - ((p - d - (n - floor(n)) * .16f) / .24f).coerceIn(0f, 1f); if (k > .02f) { val r = if (k > .995f) u + .6f else u * k; rest.addRect(Rect(cx - r / 2, cy - r / 2, cx + r / 2, cy + r / 2)) } }
       clipPath(rest) { drawImage(pic) } } } } }
 
-private enum class Page(val title: String) { BELLS("Reminders"), CHARACTER("Character"), FIRST("Writing first"), REACH("Notifications"), KEPT("Souvenirs"), MADE("What we made"), LOOK("Look and sound"), COMPUTER("How I think"), HANDS("What I can do here"), CONNECT("Connections") }
-private val NEXT = listOf("10000", "01000", "00100", "00010", "00100", "01000", "10000")
-/** One line of the menu: what it is, and how it stands now. */
-@Composable private fun Entry(title: String, state: String, s: Skin, go: () -> Unit) { val b = buzz()
-  Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { b(Hap.CONTEXT_CLICK); go() }.heightIn(min = 68.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) { BasicText(title, style = s.t(26, 800, lh = 1.12f)); BasicText(state, style = s.t(16), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    Canvas(Modifier.size(20.dp)) { val u = 2.6.dp.toPx(); NEXT.forEachIndexed { y, r -> r.forEachIndexed { x, on -> if (on == '1') drawRect(s.ink, Offset(x * u, y * u + 1.dp.toPx()), Size(u * .88f, u * .88f)) } } } } }
+/** One line of a menu: a pixel icon, what it is, and how it stands now. A small square says it needs you. */
+@Composable private fun Entry(title: String, state: String, icon: List<String>?, s: Skin, mark: Boolean = false, go: () -> Unit) { val b = buzz()
+  Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { b(Hap.CONTEXT_CLICK); go() }.semantics(mergeDescendants = true) { if (mark) stateDescription = "Needs you" }.heightIn(min = 68.dp).padding(vertical = Gap.s), Arrangement.spacedBy(Gap.s + Gap.xs), Alignment.CenterVertically) {
+    if (icon != null) Box(Modifier.size(40.dp), Alignment.Center) { Glyph(icon, s.ink) }
+    Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { BasicText(title, Modifier.weight(1f, fill = false), s.entry()); if (mark) Box(Modifier.padding(start = 10.dp).size(10.dp).background(s.ink)) }
+      BasicText(state, style = s.t(16), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    Glyph(Glyphs.NEXT, s.ink, Modifier.size(width = 13.dp, height = 18.dp)) } }
 
-@Composable private fun Prefs(hue: Color, first: Page?, cards: () -> Unit, close: () -> Unit) { val s = Colours.skin(Colours.Place.SHEET); val b = buzz(); var page by remember { mutableStateOf(first) }; val c = LocalContext.current; var news by remember { mutableStateOf(false) }; var looked by remember { mutableStateOf(Brain.half?.let { "Me ${BuildConfig.VERSION_NAME}, my half in ${it.of} ${it.v}" } ?: "I look by myself. Tap to look now") }
-  BackHandler(page != null) { page = null }
+private fun count(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
+private fun titleOf(p: Page) = if (p == Page.COMPUTER && Minds.isOwn) "Just Pip" else p.title
+/** Whether something on this page, or under this group, needs them. */
+private fun needs(p: Page, snags: Int): Boolean = when (p) {
+  Page.REACH -> snags > 0; Page.NOTICES -> needs(Page.REACH, snags)
+  Page.SERVICE, Page.CAN -> Connected.ready && Connected.accounts.all().any { it.lost }
+  Page.UPDATES -> Update.stage == Update.Stage.READY || Update.stage == Update.Stage.ALLOW || Update.stage == Update.Stage.FAILED || (!Minds.isOwn && Brain.halfLine)
+  Page.COMPUTER -> Minds.isOwn && Minds.days == 0
+  Page.THINK -> needs(Page.UPDATES, snags) || needs(Page.COMPUTER, snags)
+  else -> false }
+/** The short state under each line. */
+private fun stateOf(p: Page, snags: Int, looked: String): String { val clock = { h: Int -> "%02d:00".format(h) }; Kept.ensure(); Connected.changed
+  val mood = if (Brain.own) Speech.tempers.first { it.first == Brain.temper }.second else "My agent's own"; val reach = Brain.reach.replaceFirstChar { it.uppercase() }
+  val hands = { val l = Acts.abilities(); "${l.count { it.on }} of ${l.size} on" }
+  val made = listOfNotNull(Kept.plants.size.takeIf { it > 0 }?.let { count(it, "plant", "plants") }, Kept.shapes.size.takeIf { it > 0 }?.let { count(it, "shape", "shapes") }, Kept.tunes.size.takeIf { it > 0 }?.let { count(it, "tune", "tunes") })
+  val inWay = if (snags == 0) "Nothing in the way" else if (snags == 1) "One thing in the way" else "$snags things in the way"
+  return when (p) {
+    Page.PIP -> (if (Brain.paired) listOf(mood, reach) else emptyList<String>()).plus(Hues[Brain.hue].first).joinToString(", ")
+    Page.NOTICES -> if (snags > 0 || !Brain.paired) (if (Brain.paired) inWay else count(Bells.all.size, "reminder", "reminders")) else listOf(inWay, count(Bells.all.size, "reminder", "reminders")).joinToString(", ")
+    Page.CAN -> if (!Brain.paired) "Cards I can show" else listOfNotNull(hands(), connectionsState().takeIf { Connected.ready && Connected.accounts.all().isNotEmpty() }).joinToString(", ")
+    Page.THINGS -> listOfNotNull(Heart.kept.size.takeIf { it > 0 }?.let { count(it, "souvenir", "souvenirs") }).plus(made).joinToString(", ").ifEmpty { "Nothing yet" }
+    Page.THINK -> if (needs(Page.UPDATES, snags) && Update.stage != Update.Stage.NONE) "There's a newer me" else Minds.label
+    Page.CHARACTER -> mood
+    Page.FIRST -> reach + if (Brain.quiet) ", quiet ${clock(Brain.from)} to ${clock(Brain.to)}" else ""
+    Page.LOOK -> Hues[Brain.hue].first + (if (Colours.follow && Brain.hue != Colours.BLACK) ", follows phone" else "") + if (Brain.sounds) ", sounds on" else ", sounds off"
+    Page.BACKGROUND -> "Home screen and background"
+    Page.REACH -> inWay
+    Page.BELLS -> Bells.all.firstOrNull()?.run { whenWords() + ": " + text } ?: "Nothing planned"
+    Page.HANDS -> hands()
+    Page.KEPT -> if (Heart.kept.isEmpty()) "Nothing yet" else count(Heart.kept.size, "thing we did", "things we did")
+    Page.MADE -> if (Kept.empty) "Nothing yet" else made.joinToString(", ").ifEmpty { "Our pace and the sand" }
+    Page.COMPUTER -> Minds.label
+    Page.UPDATES -> looked
+    Page.SERVICE -> "" } }
+
+/** Settings. The first page has five groups; each group is a short list; each page holds the settings. Back goes one level up. */
+@Composable internal fun Prefs(hue: Color, first: Page?, cards: () -> Unit, start: String? = null, close: () -> Unit) { val s = Colours.skin(Colours.Place.SHEET); val b = buzz(); val c = LocalContext.current
+  var page by remember { mutableStateOf(first) }; var service by remember { mutableStateOf(start ?: Connected.all.firstOrNull()?.id ?: "") }; var news by remember { mutableStateOf(false) }
+  var looked by remember { mutableStateOf(Brain.half?.let { "Me ${BuildConfig.VERSION_NAME}, my half in ${it.of} ${it.v}" } ?: "Me ${BuildConfig.VERSION_NAME}. I look by myself") }
+  var snags by remember { mutableIntStateOf(if (Brain.paired) snags(c).size else 0) }; LaunchedEffect(page) { if (Brain.paired) snags = snags(c).size }
+  BackHandler(page != null) { page = Menu.back(page) }
   if (news) News(hue) { news = false }
   AnimatedContent(page, Modifier.fillMaxWidth().padding(top = 90.dp).then(if (Colours.black) Modifier.border(1.dp, s.ink, RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)) else Modifier).background(s.paper).pointerInput(Unit) { detectTapGestures { } }.navigationBarsPadding().imePadding(), transitionSpec = { (fadeIn(tween(260, 90)) togetherWith fadeOut(tween(110))).using(SizeTransform(clip = true) { _, _ -> tween(340, easing = Ease) }) }, contentAlignment = Alignment.BottomCenter) { at ->
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp, 20.dp, 22.dp, 14.dp), Arrangement.spacedBy(if (at == null) 4.dp else 16.dp)) {
-      if (at == null) { val clock = { h: Int -> "%02d:00".format(h) }
-        if (Brain.paired) { Entry(Page.CHARACTER.title, if (Brain.own) Speech.tempers.first { it.first == Brain.temper }.second else "My agent's own", s) { page = Page.CHARACTER }
-          Entry(Page.FIRST.title, Brain.reach.replaceFirstChar { it.uppercase() } + if (Brain.quiet) ", quiet ${clock(Brain.from)} to ${clock(Brain.to)}" else "", s) { page = Page.FIRST } }
-        if (Brain.paired) { val n = remember { snags(c).size }; Entry(Page.REACH.title, if (n == 0) "Nothing in the way" else if (n == 1) "One thing in the way" else "$n things in the way", s) { page = Page.REACH } }
-        if (Bells.all.isNotEmpty()) Entry(Page.BELLS.title, Bells.all.first().run { whenWords() + ": " + text }, s) { page = Page.BELLS }
-        if (Heart.kept.isNotEmpty()) Entry(Page.KEPT.title, if (Heart.kept.size == 1) "One thing we did" else "${Heart.kept.size} things we did", s) { page = Page.KEPT }
-        Kept.ensure(); if (!Kept.empty) Entry(Page.MADE.title, listOfNotNull(Kept.plants.size.takeIf { it > 0 }?.let { if (it == 1) "1 plant" else "$it plants" }, Kept.shapes.size.takeIf { it > 0 }?.let { if (it == 1) "1 shape" else "$it shapes" }, Kept.tunes.size.takeIf { it > 0 }?.let { if (it == 1) "1 tune" else "$it tunes" }).joinToString(", ").ifEmpty { "Our pace and the sand" }, s) { page = Page.MADE }
-        Entry(Page.LOOK.title, Hues[Brain.hue].first + (if (Colours.follow && Brain.hue != Colours.BLACK) ", follows phone" else "") + if (Brain.sounds) ", sounds on" else ", sounds off", s) { page = Page.LOOK }
-        Entry(Page.COMPUTER.title, Minds.label, s) { page = Page.COMPUTER }
-        if (Brain.paired) { val l = remember { Acts.abilities() }; Entry(Page.HANDS.title, "${l.count { it.on }} of ${l.size} switched on", s) { page = Page.HANDS } }
-        if (Brain.paired && Connected.ready) Entry(Page.CONNECT.title, connectionsState(), s) { page = Page.CONNECT }
-        Entry("Cards I can show", "Try one out", s) { cards() }
-        if (Brain.paired) Entry("Meet me again", "The first minute, once more", s) { close(); Meet.begin(again = true) }
-        if (Update.stage != Update.Stage.NONE) Box(Modifier.padding(top = 10.dp)) { UpdateLine(s) }
-        else Entry("Updates", looked, s) { looked = "Looking"; if (!Minds.isOwn) Brain.renewHalf(); Update.check(true) { ok -> looked = if (!ok) "I couldn't get online" else "This is the newest me" } }
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { BasicText("Pip ${BuildConfig.VERSION_NAME}", Modifier.clickable(role = Role.Button, onClickLabel = "See what's new") { b(Hap.CONTEXT_CLICK); news = true }.heightIn(min = 48.dp).wrapContentHeight().padding(end = 24.dp), s.t(17, 700).copy(textDecoration = TextDecoration.Underline)) }; Btn("Close", s, fill = true) { close() } } }
-      else { BasicText(at.title, Modifier.semantics { heading() }, s.t(34, 800, lh = 1.1f)); when (at) { Page.BELLS -> BellsPage(s); Page.CHARACTER -> CharacterPage(s); Page.FIRST -> FirstPage(s); Page.REACH -> ReachPage(s); Page.KEPT -> KeptPage(s); Page.MADE -> MadePage(s); Page.LOOK -> LookPage(s); Page.COMPUTER -> MindPage(s, close); Page.HANDS -> HandsPage(s); Page.CONNECT -> ConnectionsPage(s) }
-        Btn("Back", s, Modifier.fillMaxWidth(), fill = true) { page = null } } } } }
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp, 20.dp, 22.dp, 14.dp), Arrangement.spacedBy(if (at == null || at.group) Gap.xs else Gap.m)) {
+      if (at == null) {
+        Menu.groups.forEach { g -> Entry(g.title, stateOf(g, snags, looked), g.icon, s, needs(g, snags)) { page = g } }
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.End) { Btn("Close", s, fill = true) { close() } } }
+      else {
+        if (at == Page.SERVICE) Connected.all.firstOrNull { it.id == service }?.let { x -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.s + Gap.xs)) { Picture(servicePic(x.id)); BasicText(x.title, Modifier.semantics { heading() }, s.page()) } }
+        else BasicText(titleOf(at), Modifier.semantics { heading() }, s.page())
+        if (at.group) { Spacer(Modifier.height(Gap.s))
+          Menu.pages(at, Brain.paired).forEach { p -> Entry(titleOf(p), stateOf(p, snags, looked), p.icon, s, needs(p, snags)) { page = p } }
+          when (at) {
+            Page.CAN -> { if (Brain.paired && Connected.ready) ConnectionRows(s) { service = it; page = Page.SERVICE }
+              Entry("Cards I can show", "Try one out", Glyphs.CARDS, s) { cards() } }
+            Page.THINK -> { if (Brain.paired) Entry("Meet me again", "The first minute, once more", Glyphs.EYE, s) { close(); Meet.begin(again = true) }
+              Entry("What's new", "Pip ${BuildConfig.VERSION_NAME}", Glyphs.NOTE, s) { b(Hap.CONTEXT_CLICK); news = true } }
+            else -> {} }
+          Spacer(Modifier.height(Gap.s)) }
+        else when (at) { Page.BELLS -> BellsPage(s); Page.CHARACTER -> CharacterPage(s); Page.FIRST -> FirstPage(s); Page.REACH -> ReachPage(s); Page.KEPT -> KeptPage(s); Page.MADE -> MadePage(s); Page.LOOK -> LookPage(s); Page.BACKGROUND -> BackgroundPage(s)
+          Page.COMPUTER -> MindPage(s, close); Page.HANDS -> HandsPage(s); Page.SERVICE -> ServicePage(service, s); Page.UPDATES -> UpdatesPage(s, looked) { looked = it }; else -> {} }
+        // one main button per page: Back is filled unless the page has its own
+        Btn("Back", s, Modifier.fillMaxWidth().padding(top = if (at.group) 0.dp else Gap.s), fill = !mainButton(at, service)) { page = Menu.back(at) } } } } }
+private fun mainButton(p: Page, service: String) = when (p) { Page.SERVICE -> Connected.accounts.of(service).let { a -> a.isEmpty() || a.any { it.lost } }; Page.UPDATES -> Update.stage == Update.Stage.READY || Update.stage == Update.Stage.ALLOW || Update.stage == Update.Stage.FAILED; else -> false }
 
-@Composable private fun Two(label: String, a: String, z: String, on: Boolean, s: Skin, f: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { BasicText(label, Modifier.weight(1f), s.t(18, 700)); Box(Modifier.width(196.dp)) { Pick(listOf(a, z), if (on) 0 else 1, s) { f(it == 0) } } }
 @Composable private fun CharacterPage(s: Skin) {
-  if (!Minds.isOwn) Two("Who answers", "Pip", "My agent", Brain.own, s) { Brain.own = it; Brain.tellPrefs() }
-  BasicText(if (Minds.isOwn) "My own small self. My memories stay on this phone." else if (Brain.own) "My own character, with your agent's memory and tools." else "Your agent as it is everywhere else.", style = s.t(17))
-  if (Brain.own) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Speech.tempers.forEach { (k, n) -> val on = k == Brain.temper; Btn(n, s, Modifier.semantics { selected = on }, fill = on) { Brain.become(k) } } }
-  if (Brain.own) BasicText(if (Brain.temper == "pip") "My mood drifts with the day, and with you." else "I'll stay like this until you pick Natural.", style = s.t(17)) }
+  if (Minds.isOwn) BasicText("My own small self. My memories stay on this phone.", style = s.line())
+  else Toggle("Who answers", Brain.own, s, if (Brain.own) "My character, with your agent's memory." else "Your agent, as it is everywhere else.", a = "Pip", z = "My agent") { Brain.own = it; Brain.tellPrefs() }
+  if (Brain.own) Setting("Mood", s, if (Brain.temper == "pip") "My mood drifts with the day, and with you." else "I stay like this until you pick Natural.", wide = true,
+    control = { Options(Speech.tempers.map { it.second }, s, { Speech.tempers[it].first == Brain.temper }, lead = true) { Brain.become(Speech.tempers[it].first) } }) }
 /** The pictures he kept, newest first. */
 @Composable private fun KeptPage(s: Skin) { val day = remember { java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()) }
+  if (Heart.kept.isEmpty()) BasicText("Nothing kept yet. When we do something together, I keep a picture of it here.", style = s.line())
   Column(verticalArrangement = Arrangement.spacedBy(18.dp)) { Heart.kept.asReversed().chunked(3).forEach { r -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) { r.forEach { o -> val c = remember(o) { CardData(o) }
     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) { Picture(c, s.ink, Modifier.size(60.dp)); BasicText(c.title, Modifier.padding(top = 8.dp), s.t(15, 700, lh = 1.15f).copy(textAlign = TextAlign.Center), maxLines = 2, overflow = TextOverflow.Ellipsis); BasicText(day.format(java.util.Date(o.optLong("at"))), style = s.t(14)) } }
     repeat(3 - r.size) { Spacer(Modifier.weight(1f)) } } } } }
-@Composable private fun BellsPage(s: Skin) { if (Bells.all.isEmpty()) BasicText("Nothing planned. Tell me what to remind you of, and when.", style = s.t(18, 700))
-  Bells.all.forEach { b -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Column(Modifier.weight(1f)) { BasicText(b.text, style = s.t(20, 800, lh = 1.2f)); BasicText(b.whenWords() + if (b.ring && b.write) ". I'll ring and write" else if (b.ring) ". I'll ring" else ". I'll write", style = s.t(16)) }; Btn("Cancel", s) { Bells.drop(b.id) } } } }
+@Composable private fun BellsPage(s: Skin) { if (Bells.all.isEmpty()) BasicText("Nothing planned. Tell me what to remind you of, and when.", style = s.line())
+  Bells.all.forEach { b -> Setting(b.text, s, b.whenWords() + if (b.ring && b.write) ". I'll ring and write" else if (b.ring) ". I'll ring" else ". I'll write", width = null, control = { Btn("Cancel", s) { Bells.drop(b.id) } }) } }
 fun pinFace(c: android.content.Context) { android.appwidget.AppWidgetManager.getInstance(c).requestPinAppWidget(android.content.ComponentName(c, Widget::class.java), null, null) }
 fun wallpaper(c: android.content.Context) { runCatching { c.startActivity(android.content.Intent(android.app.WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER).putExtra(android.app.WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, android.content.ComponentName(c, Paper::class.java))) }.onFailure { runCatching { c.startActivity(android.content.Intent(android.app.WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)) } } }
+private fun updateWords(n: Update.New) = when (Update.stage) { Update.Stage.LOADING -> "Fetching the new me, ${(Update.part * 100).toInt()}%"; Update.Stage.ALLOW -> "Android needs your yes, once. Switch on \"Allow from this source\", then come back."; Update.Stage.INSTALLING -> "One moment. I'll be right back."; Update.Stage.FAILED -> "The update didn't work. Nothing is lost."; else -> "There's a newer me: ${n.name}." }
+private fun updateAction() = when (Update.stage) { Update.Stage.ALLOW -> "Open that page"; Update.Stage.FAILED -> "Try again"; else -> "Update and restart" }
 /** A newer Pip is ready. He never restarts by himself. */
-@Composable fun UpdateLine(s: Skin) { val c = LocalContext.current; val b = buzz(); val n = Update.new ?: return; Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.ink, Edge).padding(14.dp), Arrangement.spacedBy(10.dp)) {
-  BasicText(when (Update.stage) { Update.Stage.LOADING -> "Fetching the new me, ${(Update.part * 100).toInt()}%"; Update.Stage.ALLOW -> "Android needs your yes, just once. Switch on \"Allow from this source\", then come back."; Update.Stage.INSTALLING -> "One moment. I'll be right back."; Update.Stage.FAILED -> "The update didn't work. Nothing is lost."; else -> "There's a newer me: ${n.name}. " + (n.news.firstOrNull() ?: "") }, style = s.t(18, 700, lh = 1.28f))
-  if (Update.stage != Update.Stage.LOADING && Update.stage != Update.Stage.INSTALLING) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Btn(when (Update.stage) { Update.Stage.ALLOW -> "Open that page"; Update.Stage.FAILED -> "Try again"; else -> "Update and restart" }, s, Modifier.weight(1f), fill = true) { if (Update.stage == Update.Stage.FAILED) Update.check(true) else Update.install(c) }; Btn("Later", s) { Update.later() } } } }
+@Composable fun UpdateLine(s: Skin) { val c = LocalContext.current; val n = Update.new ?: return; Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.ink, Edge).padding(14.dp), Arrangement.spacedBy(10.dp)) {
+  BasicText(updateWords(n), style = s.t(18, 700, lh = 1.28f))
+  if (Update.stage != Update.Stage.LOADING && Update.stage != Update.Stage.INSTALLING) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Btn(updateAction(), s, Modifier.weight(1f), fill = true) { if (Update.stage == Update.Stage.FAILED) Update.check(true) else Update.install(c) }; Btn("Later", s) { Update.later() } } } }
+/** Settings, Updates: which version is here, and the newer one when there is one. */
+@Composable private fun UpdatesPage(s: Skin, looked: String, set: (String) -> Unit) { val c = LocalContext.current; val n = Update.new
+  BasicText(looked, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, s.title())
+  if (n != null && Update.stage != Update.Stage.NONE) { BasicText(updateWords(n), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, s.line()); n.news.firstOrNull()?.let { BasicText(it, style = s.line()) }
+    if (Update.stage != Update.Stage.LOADING && Update.stage != Update.Stage.INSTALLING) Btn(updateAction(), s, Modifier.fillMaxWidth(), fill = true) { if (Update.stage == Update.Stage.FAILED) Update.check(true) else Update.install(c) } }
+  else Btn("Look for a newer me", s, Modifier.fillMaxWidth()) { set("Looking"); if (!Minds.isOwn) Brain.renewHalf(); Update.check(true) { ok -> set(if (!ok) "I couldn't get online" else "This is the newest me") } } }
 @Composable private fun FirstPage(s: Skin) { val levels = listOf("quiet", "normal", "chatty")
   Pick(listOf("Quiet", "Normal", "Chatty"), levels.indexOf(Brain.reach), s) { Brain.reach = levels[it]; Brain.tellPrefs() }
-  BasicText(when (Brain.reach) { "quiet" -> "Only what can't wait."; "chatty" -> "Small thoughts and questions too."; else -> "When something is worth it." }, style = s.t(17))
-  Two("Quiet hours", "On", "Off", Brain.quiet, s) { Brain.quiet = it; Brain.tellPrefs() }
-  if (Brain.quiet) { Hour("From", Brain.from, s) { Brain.from = it; Brain.tellPrefs() }; Hour("To", Brain.to, s) { Brain.to = it; Brain.tellPrefs() }; BasicText("I won't start anything then. Reminders you asked for still come.", style = s.t(17)) } }
+  BasicText(when (Brain.reach) { "quiet" -> "Only what can't wait."; "chatty" -> "Small thoughts and questions too."; else -> "When something is worth it." }, style = s.line())
+  Section()
+  Toggle("Quiet hours", Brain.quiet, s, if (Brain.quiet) "Reminders you asked for still come." else null) { Brain.quiet = it; Brain.tellPrefs() }
+  if (Brain.quiet) { Hour("From", Brain.from, s) { Brain.from = it; Brain.tellPrefs() }; Hour("Until", Brain.to, s) { Brain.to = it; Brain.tellPrefs() } } }
 @Composable private fun ReachPage(s: Skin) { val c = LocalContext.current; var l by remember { mutableStateOf(snags(c)) }; LaunchedEffect(Unit) { while (true) { delay(1000); l = snags(c) } }
   NotificationChoices(s)
-  if (l.isEmpty()) BasicText("Nothing on this phone is holding me back.", style = s.t(18, 700))
-  l.forEach { x -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { BasicText(x.say, style = s.t(18, 700, lh = 1.28f)); Btn(x.fix, s, Modifier.fillMaxWidth()) { runCatching { c.startActivity(x.go) }.onFailure { runCatching { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS)) } } } } } }
-@Composable private fun LookPage(s: Skin) { val b = buzz(); val c = LocalContext.current; val wm = remember { android.appwidget.AppWidgetManager.getInstance(c) }
+  Section()
+  if (l.isEmpty()) Setting("Nothing in the way", s, "Nothing on this phone holds me back.", icon = Glyphs.CHECK)
+  l.forEach { x -> val t = x.say.substringBefore(". ").trimEnd('.'); val rest = x.say.substringAfter(". ", "").ifBlank { null }
+    Setting(t, s, rest, icon = Glyphs.ALERT, wide = true, control = { Btn(x.fix, s, Modifier.fillMaxWidth()) { runCatching { c.startActivity(x.go) }.onFailure { runCatching { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS)) } } } }) } }
+@Composable private fun LookPage(s: Skin) {
   ColourPicker(s)
-  if (Brain.hue == Colours.BLACK) BasicText("Black all day and night.", style = s.t(17))
-  else {
-    Two("Follow my phone", "On", "Off", Colours.follow, s) { Colours.followPhone(it) }
-    BasicText(if (Colours.choosingDay) "Black while your phone is dark. The colour you pick comes out when it's light." else "Black when your phone goes dark, your colour when it's light.", style = s.t(17))
-  }
-  Two("Sounds", "On", "Off", Brain.sounds, s) { Brain.sounds = it }; Two("Music", "On", "Off", Brain.music, s) { Brain.music = it }; Two("Vibration", "On", "Off", Brain.haptics, s) { Brain.haptics = it }; Two("Movement", "Full", "Less", !Brain.calm, s) { Brain.calm = !it }
-  Two("Dance to music", "On", "Off", Party.wanted, s) { Party.wanted = it }; Party.Note(s)
-  if (wm.isRequestPinAppWidgetSupported) Btn("Put me on the home screen", s, Modifier.fillMaxWidth()) { pinFace(c) }
-  Btn("Make me your background", s, Modifier.fillMaxWidth()) { wallpaper(c) }; BasicText("There I feel it when you tilt or shake the phone, or touch me.", style = s.t(17)) }
-@Composable private fun ComputerPage(s: Skin, close: () -> Unit) { var sure by remember { mutableStateOf(false) }; var name by remember { mutableStateOf<String?>(null) }; val n = name; val save = { Brain.rename(name ?: ""); name = null }
-  if (n != null) Row(verticalAlignment = Alignment.CenterVertically) { val fr = remember { FocusRequester() }; LaunchedEffect(Unit) { fr.requestFocus() }; Field(n, { name = it.take(40) }, Store.device?.host ?: "Name", s, Modifier.weight(1f).focusRequester(fr), send = save); Btn("Save", s, fill = true) { save() } }
-  else { BasicText(if (sure) "Disconnect from ${Brain.host}? This clears the chat on this phone." else "Connected to ${Brain.host}", style = s.t(18, 700)); if (!sure) Btn("Rename", s, Modifier.fillMaxWidth()) { name = "" } }
-  if (n == null) Btn(if (sure) "Yes, disconnect" else "Disconnect", s, Modifier.fillMaxWidth()) { if (sure) { close(); Brain.leave() } else sure = true } }
+  if (Brain.hue == Colours.BLACK) BasicText("Black all day and night.", style = s.line())
+  else Toggle("Follow my phone", Colours.follow, s, if (Colours.choosingDay) "Black while your phone is dark. Your colour when it's light." else "Black when your phone is dark.") { Colours.followPhone(it) }
+  Section()
+  Toggle("Sounds", Brain.sounds, s) { Brain.sounds = it }; Toggle("Music", Brain.music, s) { Brain.music = it }; Toggle("Vibration", Brain.haptics, s) { Brain.haptics = it }
+  Toggle("Movement", !Brain.calm, s, a = "Full", z = "Less") { Brain.calm = !it }
+  Toggle("Dance to music", Party.wanted, s, if (Party.wanted) "When music plays on this phone." else null, Info("Dancing", listOf("When music plays on this phone, I have a little dance in my lights.", "Not for podcasts, videos or calls.", "To see music from other apps, I need notification access."))) { Party.wanted = it }; Party.Note(s) }
+/** Pip outside the app: a small me on the home screen, and the whole of me as the background. */
+@Composable private fun BackgroundPage(s: Skin) { val c = LocalContext.current; val wm = remember { android.appwidget.AppWidgetManager.getInstance(c) }
+  if (wm.isRequestPinAppWidgetSupported) Setting("Home screen", s, "A small me you can poke.", wide = true, control = { Btn("Put me on the home screen", s, Modifier.fillMaxWidth()) { pinFace(c) } })
+  Setting("Background", s, "There I feel it when you tilt, shake or touch the phone.", wide = true, control = { Btn("Make me your background", s, Modifier.fillMaxWidth()) { wallpaper(c) } }) }
 
 /** What this version brought, from assets/news.json. Rewrite it with every release. */
 private val NEWS by lazy { org.json.JSONArray(Store.app.assets.open("news.json").bufferedReader().readText()).let { a -> List(a.length()) { a.getString(it) } } }
-@Composable private fun News(hue: Color, close: () -> Unit) = androidx.compose.ui.window.Dialog(close) { val s = if (Colours.black) Colours.skin(Colours.Place.SHEET) else Colours.skin()
-  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(s.paper).then(if (Colours.black) Modifier.border(1.dp, s.ink, RoundedCornerShape(12.dp)) else Modifier).verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(14.dp)) {
-    BasicText("New in ${BuildConfig.VERSION_NAME}", Modifier.semantics { heading() }, s.t(34, 800, lh = 1.1f))
-    NEWS.forEach { t -> Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Box(Modifier.padding(top = 8.dp).size(9.dp).background(s.ink)); BasicText(t, style = s.t(20, 700, lh = 1.25f)) } }
-    Btn("Nice", s, Modifier.fillMaxWidth(), fill = true) { close() } } }
+@Composable private fun News(hue: Color, close: () -> Unit) = Sheet("New in ${BuildConfig.VERSION_NAME}", close) { s -> Points(NEWS, s); Btn("Nice", s, Modifier.fillMaxWidth(), fill = true) { close() } }
 
-/** One hour of the day, stepped with two buttons. */
-@Composable private fun Hour(label: String, h: Int, s: Skin, set: (Int) -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { BasicText(label, Modifier.weight(1f), s.t(17, 700))
-  Btn("Earlier", s) { set((h + 23) % 24) }; BasicText("%02d:00".format(h), Modifier.width(62.dp), s.t(19, 800).copy(textAlign = TextAlign.Center)); Btn("Later", s) { set((h + 1) % 24) } }
-@Composable fun Pick(o: List<String>, sel: Int, s: Skin, f: (Int) -> Unit) { val b = buzz()
-  Row(Modifier.fillMaxWidth().clip(Edge).border(2.dp, s.ink, Edge).padding(4.dp)) { o.forEachIndexed { i, x -> val c by animateColorAsState(if (i == sel) s.ink else s.ink.copy(alpha = 0f), tween(300))
-    Box(Modifier.weight(1f).clip(RoundedCornerShape(5.dp)).background(c).semantics { selected = i == sel }.clickable(role = Role.RadioButton) { b(Hap.CONTEXT_CLICK); f(i) }.heightIn(min = 48.dp), Alignment.Center) { BasicText(x, style = s.t(16, 700, if (i == sel) s.paper else s.ink)) } } } }
+/** One hour of the day, stepped with two equal arrows. */
+@Composable private fun Hour(label: String, h: Int, s: Skin, set: (Int) -> Unit) = Setting(label, s, width = 196.dp, control = { Stepper("%02d:00".format(h), s, "Earlier", "Later", said = "$label %02d:00".format(h), arrows = true, down = { set((h + 23) % 24) }) { set((h + 1) % 24) } })
+/** A single value of two or three short words, as a segmented bar. The same component as every other group of options. */
+@Composable fun Pick(o: List<String>, sel: Int, s: Skin, f: (Int) -> Unit) = Options(o, s, { it == sel }) { f(it) }

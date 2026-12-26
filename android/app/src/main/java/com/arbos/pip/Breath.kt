@@ -18,6 +18,7 @@ class Breath : Pastime("breathe") {
     /** Seconds in and out. The middle one is where everyone starts. */
     val PACES = listOf(3f to 4.5f, 3.5f to 5f, 4f to 6f, 5f to 7f, 6f to 8f)
     private fun n(f: Float) = if (f == floor(f)) f.toInt().toString() else f.toString()
+    fun short(i: Int) = PACES[i.coerceIn(0, PACES.lastIndex)].let { "${n(it.first)} in, ${n(it.second)} out" }
     fun words(i: Int) = PACES[i.coerceIn(0, PACES.lastIndex)].let { "${n(it.first)} seconds in and ${n(it.second)} out" }
   }
   override val title = "Breathe with me"; override val status = "Breathing with you"; override val melt = Melt.SOFT
@@ -53,9 +54,6 @@ class Breath : Pastime("breathe") {
 
   @Composable override fun Panel(s: Skin) {
     if (Brain.haptics) BasicText("Rest a finger on me if you like, and feel it too.", style = s.t(17, 500, lh = 1.3f))
-    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-      Btn("Slower", s, Modifier.weight(1f)) { set(next + 1) }
-      BasicText(PACES[next].let { "${n(it.first)} in\n${n(it.second)} out" }, Modifier.width(78.dp).semantics { contentDescription = "Now ${words(next)}" }, s.t(17, 800, lh = 1.2f).copy(textAlign = TextAlign.Center))
-      Btn("Quicker", s, Modifier.weight(1f)) { set(next - 1) } }
+    Stepper(PACES[next].let { "${n(it.first)} in\n${n(it.second)} out" }, s, "Slower", "Quicker", said = "Now ${words(next)}", down = { set(next + 1) }) { set(next - 1) }
     BasicText("Stop whenever you like.", style = s.t(15, 500)) }
 }

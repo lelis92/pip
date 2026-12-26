@@ -20,7 +20,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.*
 
 private val CROSS = listOf("1000001", "0100010", "0010100", "0001000", "0010100", "0100010", "1000001")
-private val UP = listOf("0001000", "0011100", "0111110", "1101011", "0001000", "0001000", "0001000", "0001000")
+private val UP = SEND
 private val PLAY = listOf("1000000", "1110000", "1111100", "1111111", "1111100", "1110000", "1000000"); private val STOP = List(7) { "1111111" }
 private fun clock(s: Int) = "%d:%02d".format(s / 60, s % 60)
 @Composable private fun frames(on: Boolean): () -> Float { val t = remember { mutableFloatStateOf(0f) }; LaunchedEffect(on) { if (on) { var l = withFrameNanos { it }; while (true) withFrameNanos { t.floatValue += (it - l) / 1e9f; l = it } } }; return { t.floatValue } }

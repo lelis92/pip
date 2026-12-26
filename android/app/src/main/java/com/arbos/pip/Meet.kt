@@ -45,7 +45,7 @@ object Meet {
         when (n) {
           2 -> ColourPicker(s)
           0 -> Box(Modifier.fillMaxWidth().border(2.dp, s.ink, RoundedCornerShape(8.dp)).padding(horizontal = 16.dp)) { Field(Meet.name, { Meet.name = it.take(40) }, "Your name", s, Modifier.fillMaxWidth()) { Meet.next() } }
-          3 -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Meet.WANTS.forEach { w -> val on = w in Meet.wants; Btn(w, s, Modifier.semantics { selected = on }, fill = on) { if (on) Meet.wants.remove(w) else Meet.wants.add(w) } } }
+          3 -> Options(Meet.WANTS, s, { Meet.WANTS[it] in Meet.wants }, kind = Choice.MANY) { val w = Meet.WANTS[it]; if (w in Meet.wants) Meet.wants.remove(w) else Meet.wants.add(w) }
           4 -> { val l = listOf("quiet", "normal", "chatty"); Pick(listOf("Rarely", "Sometimes", "Often"), l.indexOf(Brain.reach), s) { Brain.reach = l[it]; Brain.tellPrefs() }
             BasicText(when (Brain.reach) { "quiet" -> "Only what can't wait."; "chatty" -> "Small thoughts and questions too."; else -> "When something is worth it." } + if (Brain.quiet) " Never between %02d:00 and %02d:00.".format(Brain.from, Brain.to) else "", style = s.t(17)) }
           5 -> if (hearing) BasicText(Brain.heard.ifEmpty { "I'm listening." }, style = s.t(24, 700)) else BasicText("What's on your mind, or what tomorrow looks like. You can also just type later.", style = s.t(17)) } } }

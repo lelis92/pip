@@ -176,9 +176,7 @@ private fun blend(out: FloatArray, f: FloatArray, g: FloatArray, k: Float, how: 
 
 // ---- getting there
 /** The small way in, beside the settings. */
-@Composable fun PlayEntry(s: Skin) { val b = buzz()
-  Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = "Choose something calm to do together") { b(Hap.CONTEXT_CLICK); Play.open("choose") }.heightIn(min = 48.dp).padding(horizontal = 4.dp), Alignment.Center) {
-    BasicText("Play", Modifier.border(2.dp, s.ink, RoundedCornerShape(8.dp)).padding(horizontal = 12.dp, vertical = 5.dp), s.t(16, 800, lh = 1.2f)) } }
+@Composable fun PlayEntry(s: Skin) = Pixels(PAD, "Play", s.ink, Modifier.offset(x = 14.dp), hint = "choose something calm to do together") { Play.open("choose") }
 
 private val CHOICES = listOf(
   Triple("breathe", "Breathe with me", "My light swells and fades. Breathe along, slowly."),

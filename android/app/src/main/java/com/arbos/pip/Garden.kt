@@ -174,7 +174,7 @@ class Garden : Pastime("garden") {
 
   @Composable override fun Panel(s: Skin) {
     BasicText("Next seed", style = s.t(15, 700))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { KINDS.forEach { (k, n) -> Chip(n, kind == k, s) { kind = k; line = "A ${n.lowercase()} next. Tap a bare spot." } } }
+    Options(KINDS.map { it.second }, s, { KINDS[it].first == kind }) { i -> val (k, n) = KINDS[i]; kind = k; line = "A ${n.lowercase()} next. Tap a bare spot." }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
       Press("Rain", s, Modifier.weight(1f), { raining = it }) { raining = true; Brain.scope.launch { delay(3500); raining = false } }
       if (maxPan > 0f) { Chip("◀", false, s, Modifier.semantics { contentDescription = "Further left in the garden" }) { panTo = (panTo - PLOT * 5).coerceIn(0f, maxPan) }

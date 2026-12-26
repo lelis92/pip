@@ -63,7 +63,7 @@ class Hum : Pastime("hum") {
 
   @Composable override fun Panel(s: Skin) { val l = Kept.tunes
     if (l.isNotEmpty()) { BasicText("Our tunes", style = s.t(15, 700))
-      FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { l.asReversed().take(8).forEach { t -> Chip("From ${Kept.bare(t.at)}", false, s, Modifier.semantics { contentDescription = "Hum our tune from ${Kept.bare(t.at)}" }) { replay(t) } } }
+      val few = l.asReversed().take(8); Options(few.map { "From ${Kept.bare(it.at)}" }, s, { false }, kind = Choice.DO, names = { "Hum our tune from ${Kept.bare(few[it].at)}" }) { replay(few[it]) }
       if (l.size > 8) BasicText("and ${l.size - 8} older ones, kept too", style = s.t(15)) }
     BasicText("Low on the left, high on the right. Slide along them, too.", style = s.t(16, 500, lh = 1.3f)) }
   /** For screen readers, each key is a button of its own. */

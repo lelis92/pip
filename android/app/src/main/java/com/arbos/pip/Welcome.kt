@@ -52,7 +52,7 @@ object Welcome {
         Btn("What's the difference?", s, Modifier.fillMaxWidth()) { difference = !difference }
         if (difference) BasicText(if (BuildConfig.OWN_MIND) "Just Pip needs no computer. After seven days, thinking will need a plan. With your own agent, I use the helper you already have. That way stays free." else "I connect to Hermes or Codex, the helper you already have on your computer. Pip is free this way. I'll give you a ready message to send it.", style = s.t(22, 700))
       }
-      4 -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Meet.WANTS.forEach { w -> val on = w in Meet.wants; Btn(w, s, fill = on) { if (on) Meet.wants.remove(w) else Meet.wants.add(w); Store.prefs.edit().putStringSet("welcomeWants", Meet.wants.toSet()).apply() } } }
+      4 -> Options(Meet.WANTS, s, { Meet.WANTS[it] in Meet.wants }, kind = Choice.MANY) { val w = Meet.WANTS[it]; if (w in Meet.wants) Meet.wants.remove(w) else Meet.wants.add(w); Store.prefs.edit().putStringSet("welcomeWants", Meet.wants.toSet()).apply() }
       5 -> { Pick(listOf("Rarely", "Sometimes", "Often"), listOf("quiet", "normal", "chatty").indexOf(Brain.reach), s) { Brain.reach = listOf("quiet", "normal", "chatty")[it]; Brain.tellPrefs() }; BasicText(if (Minds.isOwn) "For now, only reminders you ask for. Small hellos aren't ready yet." else "Only when there is something worth telling you. Not during your quiet hours.", style = s.t(18, 700)) }
       6 -> { BasicText("Or type later. I'll be here.", style = s.t(22, 700)); Btn("Talk", s, Modifier.fillMaxWidth(), fill = true) { talk(false) } }
     }

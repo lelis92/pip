@@ -1,0 +1,83 @@
+package com.arbos.pip
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.*
+
+/**
+ * Debug builds only: every settings page, sheet and group of options on its own, so all of them can be photographed in one go
+ * (android/tools/calm-shots.sh).
+ *   adb shell am start -n com.arbos.pip/.Showcase --es page LOOK --ei hue 0 --ef scale 1.3
+ * page: index, menu, a Page name (PIP, CHARACTER, SERVICE, ...), grids, icons, or a sheet: sheet-connect, sheet-info, sheet-ability, sheet-news.
+ * service: gmail or gcal for SERVICE. state: a comma list of agent, unpaired, data, connected, lost.
+ */
+class Showcase : ComponentActivity() {
+  override fun onCreate(b: Bundle?) { super.onCreate(b); enableEdgeToEdge(); show() }
+  override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); setIntent(i); show() }
+  private fun show() { val i = intent; val page = i.getStringExtra("page") ?: "index"; val state = (i.getStringExtra("state") ?: "").split(",").filter { it.isNotBlank() }.toSet()
+    Brain.hue = i.getIntExtra("hue", 0).coerceIn(0, Hues.lastIndex); if (Colours.follow) Colours.followPhone(false)
+    Brain.paired = "unpaired" !in state; if (Brain.host.isBlank() || Brain.host == "your computer") Brain.host = "the laptop"
+    if ("data" in state && Bells.all.none { it.id == "showcase-bell" }) Bells.set(Bell("showcase-bell", System.currentTimeMillis() + 26 * 3_600_000L, "Water the basil", false, true, "none"))
+    ConnectSay.check = false
+    if (Connected.ready) { Connected.accounts.all().forEach { Connected.accounts.drop(it.service, it.email) }
+      if ("connected" in state || "lost" in state) { Connected.accounts.put(Linked("gmail", "anna@example.org", Level.LOOK, emptySet(), lost = "lost" in state)); Connected.accounts.put(Linked("gcal", "anna@example.org", Level.DO, emptySet())) }
+      Connected.changed++ }
+    val scale = i.getFloatExtra("scale", 1f); val service = i.getStringExtra("service")
+    setContent { val d = LocalDensity.current
+      CompositionLocalProvider(LocalDensity provides Density(d.density, scale)) { val s = Colours.skin(); val sheet = Colours.skin(Colours.Place.SHEET)
+        Box(Modifier.fillMaxSize().background(s.paper)) {
+          @Composable fun Scrim(c: @Composable () -> Unit) = Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x99000000))) { Box(Modifier.align(Alignment.BottomCenter)) { c() } }
+          when (page) {
+            "index" -> Index(s)
+            "bar" -> Bar(s)
+            "grids" -> Column(Modifier.fillMaxSize().background(sheet.paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(Gap.m)) { Groups(sheet) }
+            "icons" -> Column(Modifier.fillMaxSize().background(sheet.paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(Gap.m)) { Icons(sheet) }
+            "menu" -> Scrim { Prefs(s.paper, null, {}) {} }
+            "sheet-connect" -> { Scrim { Prefs(s.paper, Page.CAN, {}) {} }; Connected.all.firstOrNull()?.let { c -> Connecting(c, Level.LOOK, sheet) { } } }
+            "sheet-info" -> { Scrim { Prefs(s.paper, Page.LOOK, {}) {} }; InfoSheet(Info("Dancing", listOf("When music plays on this phone, I have a little dance in my lights.", "Not for podcasts, videos or calls.", "To see music from other apps, I need notification access."))) { } }
+            "sheet-ability" -> { Scrim { Prefs(s.paper, Page.HANDS, {}) {} }; Acts.abilities().firstOrNull { !it.on && it.need != null }?.let { AbilitySheet(it, sheet) { } } }
+            else -> { val p = Page.entries.firstOrNull { it.name == page }; Scrim { Prefs(s.paper, p, {}, service) {} } }
+          } } } } }
+}
+
+@Composable private fun Index(s: Skin) = Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(Gap.s)) {
+  BasicText("Showcase", Modifier.semantics { heading() }, s.page())
+  BasicText("Open with --es page NAME: menu, grids, icons, sheet-connect, sheet-info, sheet-ability, " + Page.entries.joinToString { it.name }, style = s.line()) }
+
+/** Every group of options in the games, the first minute and the settings, drawn with the one shared component. */
+@Composable private fun Groups(s: Skin) { var mood by remember { mutableIntStateOf(3) }; var seed by remember { mutableIntStateOf(1) }; val wants = remember { mutableStateListOf("Mail") }; var shape by remember { mutableIntStateOf(1) }
+  Setting("Mood", s, "Seven, Natural on its own row.", wide = true, control = { Options(Speech.tempers.map { it.second }, s, { it == mood }, lead = true) { mood = it } })
+  Setting("Next seed", s, "Five: three and two in the middle.", wide = true, control = { Options(Garden.KINDS.map { it.second }, s, { it == seed }) { seed = it } })
+  Setting("Off your mind", s, "Six, any number on.", wide = true, control = { Options(Meet.WANTS, s, { Meet.WANTS[it] in wants }, kind = Choice.MANY) { val w = Meet.WANTS[it]; if (w in wants) wants.remove(w) else wants.add(w) } })
+  Setting("Our tunes", s, "Things to do, not choices.", wide = true, control = { Options(listOf("3 Dec", "12 Dec", "20 Dec", "Yesterday", "Today").map { "From $it" }, s, { false }, kind = Choice.DO) { } })
+  Setting("Our shapes", s, "Names people gave.", wide = true, control = { Options(listOf("Kite", "The little bear", "No name yet", "Ladle"), s, { it == shape }) { shape = it } })
+  Setting("Breathing", s, wide = true, control = { Stepper("4 in\n6 out", s, "Slower", "Quicker", down = { }) { } })
+  Setting("Quiet from", s, width = 196.dp, control = { Stepper("22:00", s, "Earlier", "Later", arrows = true, down = { }) { } })
+  Setting("Colours", s, wide = true, control = { ColourPicker(s) })
+  Toggle("A setting with two answers", true, s, "One short line.") { } }
+
+@Composable private fun Icons(s: Skin) {
+  BasicText("Pip's pictures", style = s.page())
+  listOf(Glyphs.SMILE, Glyphs.BELL, Glyphs.HAND, Glyphs.HEART, Glyphs.BULB, Glyphs.CHAT, Glyphs.SWATCH, Glyphs.IMAGE, Glyphs.ALARM, Glyphs.PHONE, Glyphs.SPARKLES, Glyphs.LAPTOP, Glyphs.DOWNLOAD, Glyphs.CARDS, Glyphs.EYE, Glyphs.NOTE,
+    Glyphs.LINK_OUT, Glyphs.MUSIC, Glyphs.CALENDAR, Glyphs.ZAP, Glyphs.POINTER, Glyphs.MIC, Glyphs.LEAF, Glyphs.MOON, Glyphs.WAVES, Glyphs.CHECK, Glyphs.ALERT, Glyphs.INFO, Glyphs.MAIL, Glyphs.PLUG).chunked(6).forEach { r ->
+    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { r.forEach { Box(Modifier.size(44.dp), Alignment.Center) { Glyph(it, s.ink) } } } }
+  BasicText("Services, our own drawings", style = s.title())
+  Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { listOf("gmail", "gcal", "outlook", "drive", "notion", "todoist", "music").forEach { Picture(servicePic(it)) } } }
+
+/** The top bar and the writing line on the main screen: Play and settings, then Send and Talk. */
+@Composable private fun Bar(s: Skin) { LaunchedEffect(Unit) { Brain.draft = "See you at eight" }
+  Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 22.dp), Arrangement.spacedBy(24.dp)) {
+    Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) { BasicText("Here", Modifier.weight(1f), s.t(16, 700)); PlayEntry(s); Pixels(GEAR, "Settings", s.ink, Modifier.offset(x = 14.dp)) { } }
+    Spacer(Modifier.height(200.dp))
+    Composer(s, { }, { })
+    Composer(s, { }, { }) } }

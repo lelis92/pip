@@ -66,10 +66,8 @@ object CardNotices {
   fun bellAction(m: Msg, bell: Bell, what: String): PendingIntent = PendingIntent.getBroadcast(Store.app, (m.id + what).hashCode(), Intent(Store.app, Ring::class.java).setAction(what).putExtra("id", bell.id).putExtra("bell", bell.json().toString()).putExtra("message", m.id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 }
 @Composable fun NotificationChoices(s: Skin) {
-  Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
-    BasicText("Cards in notifications", style = s.t(22, 800)); Pick(listOf("Small card", "Just words"), if (NotificationOptions.small) 0 else 1, s) { NotificationOptions.small(it == 0) }
-    BasicText(if (NotificationOptions.small) "A tiny version of the card: picture, title and the main thing." else "Only the card's words. No picture.", style = s.t(17))
-    BasicText("When I tap one", style = s.t(22, 800)); Pick(listOf("Open the card", "Open the chat"), if (NotificationOptions.cardOnTap) 0 else 1, s) { NotificationOptions.opensCard(it == 0) }
-    BasicText(if (NotificationOptions.cardOnTap) "Pip opens on that card or question." else "Pip opens the chat at that moment.", style = s.t(17))
-  }
+  Setting("Cards in notifications", s, if (NotificationOptions.small) "Picture, title and the main thing." else "Only the words.", wide = true,
+    control = { Options(listOf("Small card", "Just words"), s, { (it == 0) == NotificationOptions.small }) { NotificationOptions.small(it == 0) } })
+  Setting("When I tap one", s, if (NotificationOptions.cardOnTap) "Pip opens on that card." else "Pip opens the chat there.", wide = true,
+    control = { Options(listOf("Open the card", "Open the chat"), s, { (it == 0) == NotificationOptions.cardOnTap }) { NotificationOptions.opensCard(it == 0) } })
 }

@@ -31,19 +31,12 @@ object PermissionReturn {
   fun dismiss() { showing = null; infoOpened = false; Store.prefs.edit().remove("switch_pending").remove("switch_info_opened").apply() }
 }
 @Composable fun PermissionHelp() { val n = PermissionReturn.showing ?: return; val a = LocalContext.current as? android.app.Activity ?: return
-  val s = Colours.skin(Colours.Place.SHEET)
-  androidx.compose.ui.window.Dialog({ PermissionReturn.dismiss() }) {
-    Column(Modifier.fillMaxWidth().background(s.paper, RoundedCornerShape(12.dp)).verticalScroll(rememberScrollState()).padding(20.dp), Arrangement.spacedBy(14.dp)) {
-      BasicText("My switch is still off", style = s.t(26, 800))
-      BasicText("If Android said ‘App was denied access’, or my switch is grey, it needs one more yes from you.", style = s.t(18, 700))
-      BasicText(GREY, style = s.t(18, 700))
-      if (n == Need.MEDIA) BasicText(MUSIC_ACCESS, style = s.t(17))
-      Btn("Open my App info", s, Modifier.fillMaxWidth(), fill = !PermissionReturn.infoOpened) { PermissionReturn.info(a) }
-      if (PermissionReturn.infoOpened) Btn("Back to the switch", s, Modifier.fillMaxWidth(), fill = true) { Acts.fix(a, n) }
-      Btn("Not now", s, Modifier.fillMaxWidth()) { PermissionReturn.dismiss() }
-    }
-  }
-}
+  Sheet("My switch is still off", { PermissionReturn.dismiss() }) { k ->
+    BasicText("If Android said ‘App was denied access’, or my switch is grey, it needs one more yes from you.", style = k.line())
+    Points(GREY.split("\n").map { it.trim() }.filter { it.isNotEmpty() } + if (n == Need.MEDIA) listOf(MUSIC_ACCESS) else emptyList(), k)
+    Btn("Open my App info", k, Modifier.fillMaxWidth(), fill = !PermissionReturn.infoOpened) { PermissionReturn.info(a) }
+    if (PermissionReturn.infoOpened) Btn("Back to the switch", k, Modifier.fillMaxWidth(), fill = true) { Acts.fix(a, n) }
+    Btn("Not now", k, Modifier.fillMaxWidth()) { PermissionReturn.dismiss() } } }
 
 /** He needs a yes before he can do what was asked. It goes away by itself once it is switched on. */
 @Composable fun NeedLine(s: Skin) { val n = Hands.need ?: return; val a = LocalContext.current as? android.app.Activity
@@ -54,15 +47,33 @@ object PermissionReturn {
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Btn(n.fix, s, Modifier.weight(1f), fill = true) { a?.let { Acts.fix(it, n) } }; Btn("Not now", s) { Hands.need = null } }
     if (n != Need.CALENDAR) Btn("Open my App info", s, Modifier.fillMaxWidth()) { a?.let(Acts::appInfo) } } }
 
-/** Settings: each thing he can do on this phone, and whether it is on. */
-@Composable fun HandsPage(s: Skin) { val a = LocalContext.current as? android.app.Activity; var l by remember { mutableStateOf(Acts.abilities()) }
-  LaunchedEffect(Unit) { while (true) { delay(1000); l = Acts.abilities() } }
-  BasicText(if (Minds.isOwn) "When you ask, I can help with these things on this phone. Each one asks you the first time it's needed." else "When you ask, your agent can do these things on this phone through me. Each one asks you the first time it's needed.", style = s.t(17, lh = 1.3f))
-  l.forEach { x -> Column(Modifier.fillMaxWidth().semantics(true) { stateDescription = if (x.on) "On" else "Off" }, Arrangement.spacedBy(8.dp)) {
-    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) { BasicText(x.title, Modifier.weight(1f), s.t(22, 800, lh = 1.15f)); BasicText(if (x.on) "On" else "Off", style = s.t(17, 800)) }
-    BasicText(x.state, style = s.t(16, lh = 1.3f))
-    val n = x.need; if (n == Need.MEDIA && !x.on) BasicText(MUSIC_ACCESS, style = s.t(16, lh = 1.3f))
-    if (!x.on && n != null && a != null) Btn(n.fix, s, Modifier.fillMaxWidth()) { Acts.fix(a, n) }
-    if (!x.on && x.title.startsWith("Call me") && a != null) Btn("Choose me as assistant", s, Modifier.fillMaxWidth()) { Acts.pickAssistant(a) } } }
-  if (l.any { !it.on && (it.need == Need.MEDIA || it.need == Need.SCREEN) }) { BasicText(GREY, style = s.t(16, lh = 1.3f)); if (a != null) Btn("Open my App info", s, Modifier.fillMaxWidth()) { Acts.appInfo(a) } }
-  if (Screen.on) BasicText("While I use an app for you, a small sign with Stop sits at the bottom of the screen. I never touch settings, the lock screen or password fields, and I ask you with a held press before anything that pays, sends, posts or deletes.", style = s.t(16, lh = 1.3f)) }
+/** Settings, On this phone: each thing he can do here, On or Off, in one short line. Tap one for what it means and the fix. */
+@Composable fun HandsPage(s: Skin) { var l by remember { mutableStateOf(Acts.abilities()) }; var open by remember { mutableStateOf<String?>(null) }
+  LaunchedEffect(PermissionReturn.revision) { while (true) { l = Acts.abilities(); delay(1000) } }
+  BasicText(if (Minds.isOwn) "When you ask, I can do these here." else "When you ask, your agent can do these here, through me.", style = s.line())
+  l.forEach { x -> Setting(x.title, s, short(x), icon = abilityIcon(x.title), state = if (x.on) "On" else "Off", open = { open = x.title }) }
+  l.firstOrNull { it.title == open }?.let { x -> AbilitySheet(x, s) { open = null } } }
+
+private fun abilityIcon(t: String) = when { t.startsWith("Open") -> Glyphs.LINK_OUT; t == "Music" -> Glyphs.MUSIC; t.startsWith("Alarms") -> Glyphs.ALARM; t == "Calendar" -> Glyphs.CALENDAR
+  t.contains("battery") -> Glyphs.ZAP; t.startsWith("Using apps") -> Glyphs.POINTER; t.startsWith("Call me") -> Glyphs.MIC; else -> Glyphs.PHONE }
+/** The one short line. The full words, which the agent hears too, are in the sheet. */
+private fun short(x: Ability) = when {
+  x.title.startsWith("Open") -> "Any app, any link"
+  x.title == "Music" -> if (x.on) "I can see and steer it" else "Needs notification access"
+  x.title.startsWith("Alarms") -> if (x.on) x.state else "No clock app takes alarms"
+  x.title == "Calendar" -> if (x.on) "Calendars on this phone" else "Needs your yes"
+  x.title.contains("battery") -> "Always"
+  x.title.startsWith("Using apps") -> if (!Screen.supported) "Not in this version" else if (x.on) "Only when you ask" else if (Screen.enabled()) "Waiting for Android" else "Needs Accessibility"
+  x.title.startsWith("Call me") -> if (x.on) "Hold home or power" else "Make me your assistant"
+  else -> x.state }
+
+@Composable internal fun AbilitySheet(x: Ability, s: Skin, close: () -> Unit) { val a = LocalContext.current as? android.app.Activity; val n = x.need
+  val points = listOf(x.state.trimEnd('.') + ".") + (if (!x.on && n != null) listOf(n.say) else emptyList()) +
+    (if (!x.on && n == Need.MEDIA && MUSIC_ACCESS !in n.say) listOf(MUSIC_ACCESS) else emptyList()) +
+    (if (!x.on && (n == Need.MEDIA || n == Need.SCREEN)) listOf("If my switch is grey, Android wants one more yes:") + GREY.split("\n").map { it.trim() }.filter { it.isNotEmpty() } else emptyList()) +
+    (if (x.title.startsWith("Using apps") && Screen.on) listOf("A small sign with Stop sits at the bottom while I work.", "I never touch settings, the lock screen or password fields.", "Before anything that pays, sends, posts or deletes, I ask you with a held press.") else emptyList())
+  Sheet(x.title, close) { k -> Points(points, k)
+    if (!x.on && n != null && a != null) Btn(n.fix, k, Modifier.fillMaxWidth(), fill = true) { Acts.fix(a, n) }
+    if (!x.on && x.title.startsWith("Call me") && a != null) Btn("Choose me as assistant", k, Modifier.fillMaxWidth(), fill = true) { Acts.pickAssistant(a) }
+    if (!x.on && (n == Need.MEDIA || n == Need.SCREEN) && a != null) Btn("Open my App info", k, Modifier.fillMaxWidth()) { Acts.appInfo(a) }
+    Btn("Close", k, Modifier.fillMaxWidth(), fill = x.on || (n == null && !x.title.startsWith("Call me"))) { close() } } }
