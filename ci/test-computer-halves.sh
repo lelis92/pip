@@ -26,7 +26,7 @@ status=0
 if [[ " $WANT " == *" addon "* ]]; then
   : "${HERMES_AGENT:?set HERMES_AGENT to a hermes-agent checkout}"
   echo "== add-on (with the relay)"
-  (cd "$ROOT/addon" && uv run -q --isolated --no-project \
+  (cd "$ROOT/addon" && uv run -q --python 3.14 --isolated --no-project \
      --with pytest --with qrcode --with aiohttp --with cryptography --with-editable "$HERMES_AGENT" \
      python -m pytest -q -W ignore -p no:cacheprovider tests) || status=1
 fi
