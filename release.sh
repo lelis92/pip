@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"; BT=$(ls -d ~/Android/Sdk/build-tools/* | tail -1); APK=android/app/build/outputs/apk/release/app-release.apk; URL=https://pip.arbos.workers.dev
 KEY=e18fc412a40ea77776399d3a1312fec65826368d15ba8d81627d33e49e9a33f8   # phones refuse an update signed with any other key
 "$BT/apksigner" verify --print-certs "$APK" | grep -q "$KEY" || { echo "signed with the wrong key"; exit 1; }
+V=$(sed -n 's/^google.client=//p' android/local.properties); [ -n "$V" ] && unzip -p "$APK" 'classes*.dex' | grep -aq "$V" || { echo "the Google connection is missing from this build"; exit 1; }
 read -r CODE NAME < <("$BT/aapt2" dump badging "$APK" | sed -nE "s/^package:.*versionCode='([0-9]+)' versionName='([^']+)'.*/\\1 \\2/p")
 OLD=$(curl -fs "$URL/app.json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["code"])' 2>/dev/null || echo 0)
 [ "$CODE" -gt "$OLD" ] || { echo "version $CODE is not newer than the published $OLD"; exit 1; }
