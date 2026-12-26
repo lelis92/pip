@@ -211,7 +211,7 @@ private val CHOICES = listOf(
           Canvas(Modifier.size(66.dp, 52.dp).clearAndSetSemantics { }) { val n = 11; val r = 8; val u = min(size.width / n, size.height / r); val x0 = (size.width - u * n) / 2; val y0 = (size.height - u * r) / 2
             for (j in 0 until r) for (i in 0 until n) { val v = mini(k, i, j, t); val z = u * .88f * v; if (z > .3f) drawRoundRect(s.ink, Offset(x0 + i * u + (u - z) / 2, y0 + j * u + (u - z) / 2), Size(z, z), CornerRadius(z * .22f)) } }
           Column(Modifier.weight(1f)) { BasicText(name, style = s.t(24, 800, lh = 1.12f)); BasicText(words, style = s.t(16, 500, lh = 1.3f)) } } } }
-    Btn("Back", s, Modifier.fillMaxWidth().padding(top = 8.dp)) { Play.close() } } }
+    WayOut(BACK, "Back", s) { Play.close() } } }
 /** A slow clock for the little pictures; it stops out of sight and with less movement. */
 @Composable private fun miniClock(): State<Float> { val owner = LocalLifecycleOwner.current
   return produceState(2.5f) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { val t0 = SystemClock.uptimeMillis() - (value * 1000).toLong(); while (isActive) { if (!Brain.calm) value = (SystemClock.uptimeMillis() - t0) / 1000f; delay(90) } } } }

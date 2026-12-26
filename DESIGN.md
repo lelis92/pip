@@ -24,7 +24,7 @@ A page has a title and settings. A setting is **a title, at most one short line 
 
 ## 3. Longer words go behind the info button
 
-When a setting really needs more explanation, put a small pixel "i" next to its title (`InfoButton`, 48 dp touch area). It opens one calm sheet with a title, three or four short points and one Close button (`InfoSheet`). Points are sentences of about twelve words or fewer.
+When a setting really needs more explanation, put a small pixel "i" next to its title (`InfoButton`, 48 dp touch area). It opens one calm sheet with a title, three or four short points and the Close cross (`InfoSheet`). Points are sentences of about twelve words or fewer.
 
 **What someone must know before they agree stays visible, or appears at the moment they agree, never only behind the button.** Connecting Gmail is the example. Pressing Connect opens one short sheet *before* Google's page, listing the few things that matter: Google asks on its own page; where what is read goes; the risk of tricks aimed at AI, and that continuing accepts it (`Consent.RISK`); and that nothing goes out without a held yes. "Read more" there shows the full screening text (`SCREENING`), which Google's rules require to be reachable before the person accepts.
 
@@ -62,7 +62,8 @@ Every menu line, group line, ability and service has a picture, in one column 40
 - Space: `Gap` 4, 8, 16, 24, 32 dp. Settings are 16 apart; a new group starts 32 down (`Section`).
 - Type, all Hanken: page title 34/800; menu line 26/800; setting title 20/800; line 17/500; button and option 18/700; state under a menu line 16/500. Sheet titles are 30/800 and their points 19/700.
 - One border weight, 2 dp, with 8 dp corners. Touch targets are at least 48 dp, and rows at least 54 dp tall.
-- **One main (filled) button per page.** It is usually Back. When a page has its own main action (Connect, Update and restart), that action is filled and Back is outlined.
+- **Leaving is an icon, not a button.** Close is a small pixel cross and Back a pixel arrow pointing left (`WayOut`), both alone in the bottom right corner, without a box. TalkBack says "Close" and "Back".
+- **At most one main (filled) button per page**, and only when the page has an action of its own (Connect, Update and restart).
 - **Destructive actions are quiet and last**: an outlined button at the bottom after a space, which asks again in a sheet (`Destructive`). Hold-to-confirm when it can't be undone.
 
 - Good: "Forget all of it" outlined at the bottom; a sheet asks "Forget what we made?" with two short points.
