@@ -29,7 +29,7 @@ sealed messages it cannot read ([SECURITY.md](SECURITY.md), [PRIVACY.md](PRIVACY
 
 ## Use it
 
-1. Install the app from the official page the relay serves, or build it yourself ([docs/BUILDING.md](docs/BUILDING.md)).
+1. Install the app from [pip.arbos.workers.dev](https://pip.arbos.workers.dev), or build it yourself ([docs/BUILDING.md](docs/BUILDING.md)).
 2. Ask your agent to connect, using the words the app gives you. For Hermes, see [addon/README.md](addon/README.md);
    for Codex, [codex/README.md](codex/README.md).
 3. Open the link your agent sends you on the phone.
