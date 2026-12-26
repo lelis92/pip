@@ -110,7 +110,7 @@ class Info(val title: String, val points: List<String>)
   Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(s.paper).then(if (Colours.black) Modifier.border(1.dp, s.ink, RoundedCornerShape(12.dp)) else Modifier).verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(Gap.m)) {
     BasicText(title, Modifier.semantics { heading() }, s.t(30, 800, lh = 1.1f)); content(s) } }
 @Composable fun Points(points: List<String>, s: Skin) = Column(verticalArrangement = Arrangement.spacedBy(Gap.s + Gap.xs)) { points.forEach { t -> Row(horizontalArrangement = Arrangement.spacedBy(Gap.s + Gap.xs)) { Box(Modifier.padding(top = 8.dp).size(9.dp).background(s.ink)); BasicText(t, style = s.t(19, 700, lh = 1.25f)) } } }
-@Composable fun InfoSheet(info: Info, close: () -> Unit) = Sheet(info.title, close) { s -> Points(info.points, s); Btn("Close", s, Modifier.fillMaxWidth(), fill = true) { close() } }
+@Composable fun InfoSheet(info: Info, close: () -> Unit) = Sheet(info.title, close) { s -> Points(info.points, s); WayOut(CLOSE, "Close", s) { close() } }
 
 /** Whether a control sits beside its title, or under it because the words are big. */
 @Composable fun roomy() = LocalDensity.current.fontScale < Calm.BIG_FONT

@@ -69,6 +69,11 @@ internal val PAD = listOf("0011111111100", "0100000000010", "1001000000101", "10
 /** Send: a small triangle with a notch, pointing right. */
 internal val SEND = listOf("100000000", "111000000", "111110000", "011111100", "000111111", "011111100", "111110000", "111000000", "100000000")
 internal val GEAR = listOf("000011000", "111111111", "000011000", "000000000", "011000000", "111111111", "011000000"); private val PLUS = listOf("0001000", "0001000", "0001000", "1111111", "0001000", "0001000", "0001000")
+/** Close: a small cross. Back: an arrow pointing left. Both sit in the same corner, so the thumb stays where it is. */
+internal val CLOSE = listOf("110000011", "111000111", "011101110", "001111100", "000111000", "001111100", "011101110", "111000111", "110000011")
+internal val BACK = listOf("000010000", "000110000", "001100000", "011000000", "111111111", "011000000", "001100000", "000110000", "000010000")
+/** The way out of a page or a sheet, alone at the end of its own row. */
+@Composable internal fun WayOut(rows: List<String>, label: String, s: Skin, m: Modifier = Modifier, f: () -> Unit) = Row(m.fillMaxWidth(), Arrangement.End) { Pixels(rows, label, s.ink, Modifier.offset(x = 14.dp)) { f() } }
 private val MIC = listOf("000111000", "000111000", "000111000", "010111010", "010111010", "011000110", "001111100", "000010000", "000111000")
 
 @Composable fun Field(v: String, set: (String) -> Unit, hint: String, s: Skin, m: Modifier = Modifier, focus: (Boolean) -> Unit = {}, send: () -> Unit) =
@@ -297,7 +302,7 @@ private fun stateOf(p: Page, snags: Int, looked: String): String { val clock = {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp, 20.dp, 22.dp, 14.dp), Arrangement.spacedBy(if (at == null || at.group) Gap.xs else Gap.m)) {
       if (at == null) {
         Menu.groups.forEach { g -> Entry(g.title, stateOf(g, snags, looked), g.icon, s, needs(g, snags)) { page = g } }
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.End) { Btn("Close", s, fill = true) { close() } } }
+        WayOut(CLOSE, "Close", s) { close() } }
       else {
         if (at == Page.SERVICE) Connected.all.firstOrNull { it.id == service }?.let { x -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.s + Gap.xs)) { Picture(servicePic(x.id)); BasicText(x.title, Modifier.semantics { heading() }, s.page()) } }
         else BasicText(titleOf(at), Modifier.semantics { heading() }, s.page())
@@ -312,9 +317,7 @@ private fun stateOf(p: Page, snags: Int, looked: String): String { val clock = {
           Spacer(Modifier.height(Gap.s)) }
         else when (at) { Page.BELLS -> BellsPage(s); Page.CHARACTER -> CharacterPage(s); Page.FIRST -> FirstPage(s); Page.REACH -> ReachPage(s); Page.KEPT -> KeptPage(s); Page.MADE -> MadePage(s); Page.LOOK -> LookPage(s); Page.BACKGROUND -> BackgroundPage(s)
           Page.COMPUTER -> MindPage(s, close); Page.HANDS -> HandsPage(s); Page.SERVICE -> ServicePage(service, s); Page.UPDATES -> UpdatesPage(s, looked) { looked = it }; else -> {} }
-        // one main button per page: Back is filled unless the page has its own
-        Btn("Back", s, Modifier.fillMaxWidth().padding(top = if (at.group) 0.dp else Gap.s), fill = !mainButton(at, service)) { page = Menu.back(at) } } } } }
-private fun mainButton(p: Page, service: String) = when (p) { Page.SERVICE -> Connected.accounts.of(service).let { a -> a.isEmpty() || a.any { it.lost } }; Page.UPDATES -> Update.stage == Update.Stage.READY || Update.stage == Update.Stage.ALLOW || Update.stage == Update.Stage.FAILED; else -> false }
+        WayOut(BACK, "Back", s) { page = Menu.back(at) } } } } }
 
 @Composable private fun CharacterPage(s: Skin) {
   if (Minds.isOwn) BasicText("My own small self. My memories stay on this phone.", style = s.line())

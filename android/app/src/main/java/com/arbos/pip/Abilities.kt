@@ -76,4 +76,4 @@ private fun short(x: Ability) = when {
     if (!x.on && n != null && a != null) Btn(n.fix, k, Modifier.fillMaxWidth(), fill = true) { Acts.fix(a, n) }
     if (!x.on && x.title.startsWith("Call me") && a != null) Btn("Choose me as assistant", k, Modifier.fillMaxWidth(), fill = true) { Acts.pickAssistant(a) }
     if (!x.on && (n == Need.MEDIA || n == Need.SCREEN) && a != null) Btn("Open my App info", k, Modifier.fillMaxWidth()) { Acts.appInfo(a) }
-    Btn("Close", k, Modifier.fillMaxWidth(), fill = x.on || (n == null && !x.title.startsWith("Call me"))) { close() } } }
+    WayOut(CLOSE, "Close", k) { close() } } }

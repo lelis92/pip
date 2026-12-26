@@ -187,7 +187,7 @@ fun holdWords(label: String): String { val first = label.trim().substringBefore(
       if (Keep.canHome) { Btn("Home screen", paper, Modifier.fillMaxWidth()) { Tips.used("keep"); Keep.home(m) }; BasicText("A small card beside your apps. It stays there until you take it away.", style = paper.t(17)) }
       Btn(if (locked) "Remove from lock screen" else "Lock screen", paper, Modifier.fillMaxWidth()) { Tips.used("keep"); if (locked) Keep.unlock(m.id) else Keep.lock(m); locked = !locked }
       BasicText("A quiet card on your lock screen. Anyone who picks up your phone can read it.", style = paper.t(17))
-      Btn("Close", paper, Modifier.fillMaxWidth(), fill = true) { showing = false }
+      WayOut(CLOSE, "Close", paper) { showing = false }
     }
   }
 }
