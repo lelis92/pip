@@ -1,0 +1,4 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp" android:background="@color/bg" android:clipToOutline="true" android:outlineProvider="background">
+<ImageView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:scaleType="centerCrop" android:src="@drawable/icon_fg" android:contentDescription="@null"/>
+<TextView android:text="Here if you need me" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:maxLines="2" android:ellipsize="end" android:textStyle="bold" android:textSize="15sp" android:textColor="#0D0D10"/>
+</LinearLayout>

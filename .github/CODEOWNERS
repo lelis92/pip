@@ -1,0 +1,7 @@
+# Every change needs the maintainer's review. Updates run on people's computers, so these matter most.
+*                     @lelis92
+/addon/renew.py       @lelis92
+/codex/pip_codex/renew.py @lelis92
+/.github/             @lelis92
+/release.sh           @lelis92
+/halves.sh            @lelis92

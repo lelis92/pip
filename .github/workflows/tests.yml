@@ -1,0 +1,95 @@
+# Tests for every pull request and every push to main. No secrets are used or needed: pull requests from forks run
+# with a read-only token and without the repository's secrets (GitHub's rule for the pull_request event).
+# Actions are pinned to full commit ids; Dependabot proposes updates (.github/dependabot.yml).
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HERMES_AGENT_REF: 7cc97ea7350a834371e3744e0aa15c27bcc770bc   # NousResearch/hermes-agent, the version the add-on is tested with
+  CODEX_CLI: "@openai/codex@0.180.0"
+
+jobs:
+  computer-halves:
+    name: Relay, Hermes add-on and Codex bridge (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Hermes, which the add-on runs inside
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NousResearch/hermes-agent
+          ref: ${{ env.HERMES_AGENT_REF }}
+          path: .hermes-agent
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      - name: Codex, for the test that drives it with a scripted model
+        run: npm install --global "$CODEX_CLI"
+      - name: Relay on this machine, add-on tests, Codex bridge tests
+        run: HERMES_AGENT="$GITHUB_WORKSPACE/.hermes-agent" ci/test-computer-halves.sh
+
+  codex-other-systems:
+    name: Codex bridge (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Tests that need no relay and no Codex
+        shell: bash
+        working-directory: codex
+        run: uv run -q --isolated --no-project --with pytest --with-editable . python -m pytest -q -p no:cacheprovider -k "not fake_model" tests
+
+  app:
+    name: Android app, built without any secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: "platforms;android-37.2 build-tools;37.0.0"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: "9.9.4"
+      - name: No maintainer settings may be present
+        run: test ! -e android/local.properties
+      - name: Build and unit tests
+        working-directory: android
+        run: gradle --no-daemon :app:assembleRelease :app:testDebugUnitTest

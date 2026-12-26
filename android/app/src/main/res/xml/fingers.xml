@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Off until the person switches it on. Not an accessibility tool: it is the person's own assistant using apps for them. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+  android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
+  android:accessibilityFeedbackType="feedbackGeneric"
+  android:accessibilityFlags="flagReportViewIds|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews"
+  android:canRetrieveWindowContent="true"
+  android:canPerformGestures="true"
+  android:notificationTimeout="300"
+  android:isAccessibilityTool="false"
+  android:description="@string/fingers_about"
+  android:summary="@string/fingers_summary"/>

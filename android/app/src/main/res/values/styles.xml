@@ -1,0 +1,4 @@
+<resources><style name="App" parent="android:Theme.Material.Light.NoActionBar">
+<item name="android:windowBackground">@color/bg</item><item name="android:windowSplashScreenBackground">@color/bg</item></style>
+<!-- A neutral splash avoids a yellow flash before Android can read the saved colour. -->
+<color name="bg">#0D0D10</color></resources>

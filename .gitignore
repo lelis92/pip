@@ -1,0 +1,13 @@
+.gradle/
+**/build/
+local.properties
+*.apk
+*.keystore
+*.jks
+.wrangler/
+node_modules/
+.dev.vars
+google-services.json
+service-account*.json
+__pycache__/
+.pytest_cache/

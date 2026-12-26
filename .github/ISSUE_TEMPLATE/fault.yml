@@ -1,0 +1,53 @@
+name: Fault
+description: Something does not work as it should.
+labels: [fault]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems never go here: use **Security → Report a vulnerability** instead.
+        Leave out anything personal: real names, messages, addresses, pairing links, tokens, screenshots with notifications, logs with your home folder.
+  - type: textarea
+    id: did
+    attributes:
+      label: What you did
+      description: Step by step, so someone else can do the same.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened instead
+      description: Error messages or log lines help. Take personal details out first.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part
+      options: [The app, Hermes add-on, Codex bridge, Relay, Not sure]
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: App version (Settings in the app), add-on or bridge version, Android version.
+      placeholder: "Pip 0.13, pip-companion 0.12.0, Android 16"
+  - type: dropdown
+    id: again
+    attributes:
+      label: Can you make it happen again?
+      options: [Every time, Sometimes, Only once]
+  - type: checkboxes
+    id: who
+    attributes:
+      label: Written by
+      options:
+        - label: An AI agent wrote this report (a person has read it)

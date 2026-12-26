@@ -1,0 +1,26 @@
+name: Idea
+description: Something Pip could do, or do better.
+labels: [idea]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: What you would like to do with Pip
+      description: The situation and what you want to happen. How it should look can come later.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters to you
+  - type: textarea
+    id: else
+    attributes:
+      label: Anything else
+      description: Other apps that do it well, sketches (without personal data), limits you already see.
+  - type: checkboxes
+    id: who
+    attributes:
+      label: Written by
+      options:
+        - label: An AI agent wrote this idea (a person has read it)

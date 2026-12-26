@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Local stand-in relay only. Release keeps Android's HTTPS-only default. -->
+  <application android:usesCleartextTraffic="true">
+    <activity android:name=".ProofActivity" android:exported="true" android:configChanges="uiMode" />
+    <activity android:name=".ConnectProof" android:exported="true" android:configChanges="uiMode" />
+  </application>
+</manifest>
