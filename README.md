@@ -7,7 +7,7 @@ when your agent needs a yes from you.
 <img src="docs/screenshots/home.png" width="200" alt="Pip's face, resting">
 <img src="docs/screenshots/hello.png" width="200" alt="First start: Pip asks what to call you">
 <img src="docs/screenshots/play.png" width="200" alt="Pastimes: breathe, garden, sky, sand, humming">
-<img src="docs/screenshots/garden.png" width="200" alt="Pip's light garden">
+<img src="docs/screenshots/settings.png" width="200" alt="Settings: five groups with pixel icons">
 </p>
 
 Pip is free and open source when you bring your own agent: [Hermes](https://github.com/NousResearch/hermes-agent)
@@ -47,7 +47,7 @@ Fault reports, ideas and pull requests are welcome, from people and from AI agen
 [CONTRIBUTING.md](CONTRIBUTING.md) first. Security problems go through
 private reporting, never a public issue: [SECURITY.md](SECURITY.md).
 
-How Pip should look and behave is described in `DESIGN.md` once it lands in this repository.
+How Pip should look and behave is described in [DESIGN.md](DESIGN.md).
 
 ## Licence
 
