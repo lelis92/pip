@@ -51,7 +51,8 @@ How Pip should look and behave is described in `DESIGN.md` once it lands in this
 
 ## Licence
 
-Pip's code is free software under the GNU Affero General Public License, version 3 only ([LICENSE](LICENSE)).
+Pip's code is free software under the GNU Affero General Public License, version 3 only ([LICENSE](LICENSE)),
+with an additional permission for Google's closed libraries ([NOTICE](NOTICE)).
 Copyright © 2026 lelis92 and the Pip contributors. Fonts, pictures and libraries from others keep their own
 licences ([THIRD_PARTY.md](THIRD_PARTY.md)). The name Pip and Pip's face are not covered by the code licence
 ([TRADEMARKS.md](TRADEMARKS.md)).

@@ -61,7 +61,6 @@ Tests use pytest (MIT), JUnit 4 (EPL-1.0, tests only, never shipped) and org.jso
 ## Licence compatibility
 
 Everything above fits AGPL-3.0 except one thing: the **Google Play services libraries** in the app (needed for Google
-sign-in and Firebase push) are not open source, and they are not "System Libraries" in the licence's sense. As the
-copyright holder, the maintainer can ship the official app with them. Others who share a build that includes them,
-or code contributed by others, fall under the licence's terms, so a permission for these libraries is being decided
-before outside contributions are merged.
+sign-in and Firebase push) are not open source, and they are not "System Libraries" in the licence's sense. The
+additional permission in [NOTICE](NOTICE), under section 7 of the AGPL, allows everyone to share builds that include
+them, and contributors agree to it in the [contributor terms](CLA.md).
