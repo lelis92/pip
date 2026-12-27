@@ -24,7 +24,8 @@ Use the **Idea** form. Say what you want to do with Pip and why; how it should l
 - **Shared files are edited in `addon/`** and copied to the Codex bridge with `codex/sync.sh`; never edit those copies
   in `codex/pip_codex/` alone.
 - **Follow the surrounding style**, and keep what Pip says short, warm and plain.
-- Do not raise version numbers, touch `release.sh`, `halves.sh`, the update code or the GitHub workflows unless the
+- Do not raise version numbers, touch `release.sh`, `halves.sh`, `sign.py`, the update code (`renew.py`, `signed.py`
+  and its `KEYS`) or the GitHub workflows unless the
   change is about exactly that. Releases are made by the maintainer.
 - New libraries need a reason in the pull request, and a licence that fits AGPL-3.0.
 

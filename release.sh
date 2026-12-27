@@ -13,7 +13,8 @@ python3 - "$CODE" "$NAME" "$SHA" <<'E'
 import json, sys
 json.dump({"code": int(sys.argv[1]), "name": sys.argv[2], "sha256": sys.argv[3], "news": json.load(open("android/app/src/main/assets/news.json"))}, open("relay/public/app.json", "w"))
 E
-bash "$PWD/halves.sh"
+bash "$PWD/halves.sh"   # stops here unless both computer halves are signed and match their mirrors
 (cd relay && npx --yes wrangler deploy </dev/null | tail -4)
-for i in $(seq 12); do sleep 5; [ "$(curl -fs "$URL/pip.apk?v=$CODE" | sha256sum | cut -d' ' -f1)" = "$SHA" ] && curl -fs "$URL/app.json" | grep -q "$SHA" && { echo "published $NAME ($CODE)"; exit 0; }; done
-echo "the server does not show the new version yet"; exit 1
+SERVED=(uv run -q --no-project --with 'cryptography>=43' python -I sign.py served)   # the signed statements and halves.json, exactly
+for i in $(seq 12); do sleep 5; [ "$(curl -fs "$URL/pip.apk?v=$CODE" | sha256sum | cut -d' ' -f1)" = "$SHA" ] && curl -fs "$URL/app.json" | grep -q "$SHA" && "${SERVED[@]}" >/dev/null 2>&1 && { echo "published $NAME ($CODE) with both signed halves"; exit 0; }; done
+echo "the server does not show the new version yet"; "${SERVED[@]}"; exit 1

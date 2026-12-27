@@ -4,8 +4,9 @@
 #
 #   tools/mirror.sh TAG addon|codex /path/to/a/clone/of/the/mirror
 #
-# It only commits in that clone. Look at the commit, then push it yourself. Whatever reaches the mirror's main branch
-# is installed on people's computers by their next update, so only released, tagged versions go there.
+# It only commits in that clone. Look at the commit, sign it (sign.py release TAG hermes|codex), then push it yourself.
+# Installed copies take only signed commits; copies from before signed updates still follow the mirror's main branch,
+# so only released, tagged versions go there. sign.py repeats KEEP and DROP below; change them in both.
 set -euo pipefail
 TAG=$1 PART=$2 DEST=$(cd "$3" && pwd)
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

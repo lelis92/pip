@@ -41,9 +41,6 @@ object Consent {
     "To check what Google lets me do, or to take it all back, look for Pip under Third-party apps and services in your Google Account.")
 }
 
-/** Our own pictures for each service: an envelope for mail and a calendar page. Not the services' logos. */
-fun servicePic(id: String) = when (id) { "gmail" -> Pics.ENVELOPE; "gcal" -> Pics.CALENDAR_PAGE; "outlook" -> Pics.TRAY; "drive" -> Pics.FOLDER; "notion" -> Pics.NOTEBOOK; "todoist" -> Pics.CHECKLIST; "music" -> Pics.TUNE; else -> Pics.ENVELOPE }
-
 /** The line on the settings menu. */
 fun connectionsState(): String { Connected.changed; val a = Connected.accounts.all()
   if (a.isEmpty()) return "Mail and calendar, if you'd like"
@@ -68,7 +65,7 @@ object ConnectSay { var said by mutableStateOf(""); var busy by mutableStateOf(f
 /** In What I can do: one line per service, with its picture, how it stands and one button. The line opens its page. */
 @Composable fun ConnectionRows(s: Skin, open: (String) -> Unit) { LaunchedEffect(Unit) { if (ConnectSay.check) runCatching { Connected.check() } }; Connected.changed; var asking by remember { mutableStateOf<Connection?>(null) }
   Connected.all.forEach { c -> val mine = Connected.accounts.of(c.id)
-    ServiceRow(servicePic(c.id), c.title, stateOf(c), if (mine.isEmpty() || mine.any { it.lost }) "Connect" else null, s, { open(c.id) }) { ConnectSay.said = ""; asking = c } }
+    ServiceRow(c.id, c.title, stateOf(c), if (mine.isEmpty() || mine.any { it.lost }) "Connect" else null, s, { open(c.id) }) { ConnectSay.said = ""; asking = c } }
   if (ConnectSay.said.isNotEmpty()) BasicText(ConnectSay.said, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, s.line())
   asking?.let { c -> Connecting(c, Connected.accounts.of(c.id).firstOrNull()?.level ?: Level.LOOK, s) { asking = null } } }
 

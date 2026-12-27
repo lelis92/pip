@@ -49,13 +49,12 @@ Every group of options uses one component, `Options`. Each cell has the same wid
 Every menu line, group line, ability and service has a picture, in one column 40 dp wide at the left.
 
 - Icons are `Glyphs`: 12 by 12 square lights drawn with `Glyph`, one ink colour, the same family as GEAR and the microphone. Most are halved from Pixelarticons in `addon/icons.json` (MIT, see `addon/THIRD_PARTY.md`); a few are redrawn on the same grid.
-- Services get coloured pictures of our own (`Pics`, 14 by 14, using only Pip's colours: ice, white, yellow, orange, pink, green): an envelope for mail, a calendar page for the calendar. **Never use, imitate or recolour another company's logo or its colour combination.** Google forbids altering its product icons, and its approval is needed later. Product names (Gmail, Google Calendar) stay as plain text.
-- Prepared but not yet used: a letter tray, a folder, a notebook, a checklist, a note.
+- Service rows show the installed app’s own icon, unmodified, loaded at run time with PackageManager. No recolouring, pixel filter or added badge. If the app is missing or disabled, use our plain one-colour MAIL or CALENDAR glyph in the theme’s ink. No service logo files belong in the repository.
 - Buttons in the top bar and the writing line are pixel icons, not words: settings (GEAR), Play (a small game pad, `PAD`), Talk (the microphone), Send (a small notched triangle pointing right, `SEND`). They are drawn with `Pixels`: lights 2.6 dp apart, 52 dp touch area, and one spoken name each ("Play", "Send"). They dim when pressed and more when disabled. Send takes the microphone's place, so nothing moves when it appears. A triangle means Send and nothing else, so Play is never a triangle.
 - Words stay where words matter: approvals ("Send it" on a mail card), first-minute steps and anything that sends mail or money keep their labels.
 
-- Good: the ice-blue envelope with a yellow seal, beside "Gmail".
-- Bad: a red M on a white envelope, or four Google colours in a calendar.
+- Good: Gmail’s installed launcher icon beside "Gmail", or our plain MAIL glyph when it is absent.
+- Bad: a bundled, imitated, recoloured or pixel-filtered product logo.
 
 ## 6. One scale for everything
 

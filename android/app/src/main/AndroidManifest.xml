@@ -18,7 +18,7 @@
   <uses-permission android:name="android.permission.WRITE_CALENDAR"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
-  <queries><intent><action android:name="android.speech.RecognitionService"/></intent>
+  <queries><package android:name="com.google.android.gm"/><package android:name="com.google.android.calendar"/><intent><action android:name="android.speech.RecognitionService"/></intent>
     <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
     <intent><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/></intent>
     <intent><action android:name="android.intent.action.SET_ALARM"/></intent>
