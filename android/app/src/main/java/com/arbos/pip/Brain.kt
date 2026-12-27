@@ -248,7 +248,12 @@ object Brain {
   fun lifted() { if (mood == Mood.SLEEP || mood == Mood.IDLE) feel(Mood.LIFT, 2600, if (night) "Still up?" else "Oh, hello") }
   fun faceDown(down: Boolean) { if (down) { if (mood in calmMoods) { feeling?.cancel(); mood = Mood.SLEEP; status = "Hushed" } } else if (mood == Mood.SLEEP) feel(Mood.LIFT, 1200, "I'm up") }
   fun nudge() { if (mood == Mood.SLEEP && !Motion.faceDown) rest() }
-  fun typing(n: Int) { typed = n; if (n >= 0 && mood in calmMoods) mood = Mood.LISTEN else if (n < 0 && mood == Mood.LISTEN) rest() }
+  fun typing(n: Int) {
+    Typing.count(n)
+    typed = n
+    if (n >= 0 && mood in calmMoods && mood != Mood.PLAY && Play.on == null && ask == null) { if (mood == Mood.SLEEP) rest() else mood = Mood.LISTEN }  // typing wakes him, top line and all
+    else if (n < 0 && mood == Mood.LISTEN) rest()
+  }
   fun doze() { if (!Welcome.active && mood == Mood.IDLE && Play.on == null && !Party.on) { mood = Mood.SLEEP; status = "Dozing" } }
 
   // ---- connecting
@@ -256,13 +261,17 @@ object Brain {
     val relay = (m.groupValues[1].ifEmpty { android.net.Uri.decode(m.groupValues[3]) }).trimEnd('/'); if (!relay.startsWith("https://") && !(BuildConfig.DEBUG && relay.startsWith("http://"))) return false
     pairing = Pairing.Confirm(Seal.unb64(m.groupValues[2]), relay); return true }
   fun connect() { val p = pairing as? Pairing.Confirm ?: return; pairing = Pairing.Working; mood = Mood.THINK; status = "Connecting"
-    scope.launch { try { val d = Link.pair(p.secret, p.relay); Minds.isOwn = false; Link.adopt(d); Store.prefs.edit().putString("mindWay", "agent").apply(); Welcome.route(""); nameHost(); paired = true; pairing = null; glyph = "heart"; sentTick++; mood = Mood.GLAD; status = "Connected to $host"; Widget.refresh()
+    scope.launch { try { val d = Link.pair(p.secret, p.relay); if (Minds.isOwn) { OwnMind.cancel(); swapChat(false) }; Minds.isOwn = false; Link.adopt(d); Store.prefs.edit().putString("mindWay", "agent").apply(); Welcome.route(""); nameHost(); paired = true; pairing = null; glyph = "heart"; sentTick++; mood = Mood.GLAD; status = "Connected to $host"; Widget.refresh()
         if (Welcome.route == "agent") Welcome.route(""); if (Store.prefs.contains("metAt")) Link.send(JSONObject().put("k", "met").put("name", you).put("wants", org.json.JSONArray()).put("spoke", false)) else Welcome.connected(); delay(2600); if (mood == Mood.GLAD) rest() }
       catch (e: Link.Refused) { fail("That link has been used or is too old. Ask your agent for a new one.") }
       catch (e: TimeoutCancellationException) { fail("Your agent didn't answer. Is it switched on? If it still won't, ask it for a new link.") }
       catch (e: java.io.IOException) { fail("I couldn't get online. Check your connection and try again.") }
       catch (e: CancellationException) { throw e } catch (e: Exception) { android.util.Log.w("Pip", "pairing", e); fail("Something went wrong on this phone. Ask your agent for a new link and try once more.") } } }
   private fun fail(s: String) { pairing = Pairing.Failed(s); mood = Mood.WORRY; status = "Not connected" }
+  /** Who thinks has changed: the chat on screen is kept where it belongs, and the other way's own chat comes back. */
+  fun swapChat(own: Boolean) { Store.save(log); Store.prefs.edit().putString("mindWay", if (own) "own" else "agent").commit()
+    reveal?.cancel(); reveal = null; queue.clear(); growing = null; missed = null; demo = null; focus = null; chatAt = null
+    log.clear(); log.addAll(Store.load()); aside.clear(); words = 9999; shown = log.lastOrNull { !it.mine && it.ask == null && !it.open && it.done != "Seen" }?.id; Widget.refresh() }
   fun cutOff() { if (paired) { Link.part(); reset(); pairing = Pairing.Failed("Your agent disconnected me. Ask it for a new link to connect again.") } }
   fun leave() { Link.part(); reset() }
   private fun reset() { connectionWatch?.cancel(); connectionWatch = null; connectionLoaded = false; keepTip = ""; half = null; oldHalf = false; asking?.cancel(); asking = null; doing = ""; Bells.wipe(); focus = null; log.clear(); aside.clear(); queue.clear(); shown = null; paired = false; online = null; linked = false; busy = false; mood = Mood.IDLE; rest(); Widget.refresh() }

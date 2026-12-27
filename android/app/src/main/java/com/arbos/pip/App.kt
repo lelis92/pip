@@ -83,8 +83,10 @@ private val MIC = listOf("000111000", "000111000", "000111000", "010111010", "01
 @Composable fun Composer(s: Skin, talk: (Boolean) -> Unit, photo: () -> Unit) {
   var v by rememberSaveable { mutableStateOf("") }; var f by remember { mutableStateOf(false) }; val fm = LocalFocusManager.current; val h = Brain.held; val fr = remember { FocusRequester() }
   LaunchedEffect(Brain.draft) { Brain.draft?.let { v = it; Brain.draft = null; delay(250); runCatching { fr.requestFocus() } } }
-  fun send() { if (v.isNotBlank() || h != null) { val t = v; v = ""; fm.clearFocus(); Brain.typed = -1; Brain.tell(t) } }
-  LaunchedEffect(f, v) { Brain.typing(if (f) v.length else -1) }
+  fun send() { if (v.isNotBlank() || h != null) { val t = v; Typing.sent(); v = ""; fm.clearFocus(); Brain.typed = -1; Brain.tell(t) } }
+  val count = if (f) v.length else -1
+  LaunchedEffect(count) { Brain.typing(count) }
+  DisposableEffect(Unit) { onDispose { if (f) Brain.typing(-1) } }
   Column { if (h != null) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.ink, Edge).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) { BasicText(h.name, Modifier.weight(1f), s.t(16, 700), maxLines = 1, overflow = TextOverflow.Ellipsis); BasicText("Spit it out", Modifier.clickable(role = Role.Button) { h.file?.delete(); Brain.held = null; Brain.rest() }.padding(14.dp), s.t(16, 700)) }
     Row(verticalAlignment = Alignment.CenterVertically) { if (h == null && v.isEmpty()) Pixels(PLUS, "Add a photo", s.ink, Modifier.offset(x = (-14).dp), f = photo)
       Field(v, { v = it }, if (h != null) "What should I do with it?" else "Talk to Pip", s, Modifier.weight(1f).focusRequester(fr), { f = it }) { send() }
@@ -288,7 +290,7 @@ private fun stateOf(p: Page, snags: Int, looked: String): String { val clock = {
     Page.HANDS -> hands()
     Page.KEPT -> if (Heart.kept.isEmpty()) "Nothing yet" else count(Heart.kept.size, "thing we did", "things we did")
     Page.MADE -> if (Kept.empty) "Nothing yet" else made.joinToString(", ").ifEmpty { "Our pace and the sand" }
-    Page.COMPUTER -> Minds.label
+    Page.COMPUTER -> if (Minds.isOwn && Minds.plan != "trial") (if (Store.device != null) "Thinking online. Your agent waits." else "Thinking online") else Minds.label
     Page.UPDATES -> looked
     Page.SERVICE -> "" } }
 

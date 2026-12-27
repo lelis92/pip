@@ -53,7 +53,7 @@ class CalmTest {
       "Put me on the home screen", "Make me your background", "Where I go", "Cards in notifications", "When I tap one", "Things in the way", "Reminders", "Cancel a reminder", "Abilities on this phone", "Switch an ability on",
       "Choose me as assistant", "Open my App info", "Gmail", "Google Calendar", "Connect", "Only look or Look and do", "Disconnect", "Add another account", "Connect again", "Cards I can show", "Souvenirs",
       "Our garden", "Our sky", "Our tunes", "Sand and breathing", "Forget what we made", "Thinking today", "What I remember", "Forget everything", "Name this computer", "Connect another agent",
-      "Switch to Just Pip", "Look for updates", "Install an update", "What's new", "Meet me again")
+      "Switch to Just Pip", "Back to my agent", "Look for updates", "Install an update", "What's new", "Meet me again")
     for (o in old) { val p = Menu.index[o]; assertNotNull("$o has a home", p); assertTrue("$o is ${p!!.depth} taps deep", p.depth <= 2 || p == Page.SERVICE && p.parent!!.depth == 1) }
     // the service page is reached from a line in What I can do, whose button already connects: Connect itself is two taps
     assertEquals(Page.CAN, Menu.index["Connect"])

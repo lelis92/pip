@@ -31,14 +31,20 @@ object Welcome {
     Column(Modifier.fillMaxSize()) { Box(Modifier.weight(1f)) { AgentHello(s) }; Btn("Back to how I think", s, Modifier.fillMaxWidth()) { Brain.pairing = null; Welcome.route(""); Welcome.go(3) } }; return
   }
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-    BasicText("${n.coerceAtMost(6) + 1} / 7", style = s.t(16, 700))
+    if (Welcome.active) BasicText("${n.coerceAtMost(6) + 1} / 7", style = s.t(16, 700))
     if (Welcome.route == "privacy") {
       BasicText("A little thing before we start.", Modifier.semantics { heading() }, s.t(38, 800, lh = 1.08f))
       BasicText("What you say goes over the internet to an AI company to work out my answer. What I remember stays on this phone. I can be wrong.", style = s.t(24, 700))
       if (BuildConfig.DEBUG) BasicText("This test build borrows thinking from a pretend helper on this computer. No real AI company is contacted.", style = s.t(18, 700))
+      // The invitation code: typed, pasted, or filled in by a pip://join/ link. It is only sent to make the account.
+      if (Store.ownAccount == null) {
+        LaunchedEffect(Invite.linked) { if (Invite.linked) error = "" }
+        BasicText(if (Invite.linked) "Your code came with the link. Thank you for having me." else "Just Pip is by invitation for now. If you have a code, it goes here.", style = s.t(20, 700))
+        Field(Invite.pending, { Invite.pending = it.take(60); Invite.linked = false; error = "" }, "Invitation code", s, Modifier.fillMaxWidth().semantics { contentDescription = "Invitation code" }.border(Calm.BORDER, s.ink, Calm.EDGE).padding(horizontal = 14.dp)) { }
+      }
       if (error.isNotEmpty()) BasicText(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, s.t(20, 700))
-      Btn(if (starting) "One moment" else "I agree. Let's start", s, Modifier.fillMaxWidth(), fill = true) { if (!starting) { starting = true; Brain.scope.launch { try { OwnMind.service.start(); Minds.startOwn(); Welcome.route(""); Welcome.go(4) } catch (e: Exception) { error = if (e is java.io.IOException && e !is ThinkingService.Failure) "I couldn't get online. Nothing has started. Check your connection and try again." else if ((e as? ThinkingService.Failure)?.reason == "trial_unavailable") "Free days aren't available on this connection right now. You can connect your own agent, or try later." else "I couldn't start thinking. Your chat is still here. Please try again." } finally { starting = false } } } }
-      Btn("Back", s, Modifier.fillMaxWidth()) { Welcome.route("") }; return@Column
+      Btn(if (starting) "One moment" else "I agree. Let's start", s, Modifier.fillMaxWidth(), fill = true) { if (!starting) { starting = true; Brain.scope.launch { try { OwnMind.service.start(Invite.normal(Invite.pending)?.let(Invite::pretty) ?: Invite.pending.trim().ifEmpty { null }); Invite.pending = ""; Invite.linked = false; Minds.startOwn(); Welcome.route(""); Welcome.go(4) } catch (e: Exception) { error = Invite.said((e as? ThinkingService.Failure)?.reason, e is java.io.IOException && e !is ThinkingService.Failure) } finally { starting = false } } } }
+      Btn(if (Welcome.active) "Back" else "Not now", s, Modifier.fillMaxWidth()) { Welcome.route("") }; return@Column
     }
     BasicText(when(n) { 0 -> "Hello. I'm Pip. What should I call you?"; 1 -> "Go on, touch my face."; 2 -> "What colour should my light be?"; 3 -> "How shall I think?"; 4 -> "What would you like off your mind?"; 5 -> "May I write to you first, when it matters?"; else -> "Last thing. Hold my face and tell me something." }, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, s.t(38, 800, lh = 1.08f))
     when(n) {
@@ -46,11 +52,11 @@ object Welcome {
       1 -> if (Brain.touches > 0) BasicText("Hey! That's how you say hello to me.", style = s.t(24, 700))
       2 -> ColourPicker(s)
       3 -> {
-        if (BuildConfig.OWN_MIND) { Btn("Just Pip", s, Modifier.fillMaxWidth(), fill = true) { Welcome.route("privacy") }; BasicText("Everything included. 7 days free. No card needed.", style = s.t(18, 700)) }
+        if (BuildConfig.OWN_MIND) { Btn("Just Pip", s, Modifier.fillMaxWidth(), fill = true) { Welcome.route("privacy") }; BasicText(if (Invite.linked) "Your invitation is waiting here. No card needed." else "Everything included. By invitation for now. No card needed.", style = s.t(18, 700)) }
         Btn("I have an AI agent", s, Modifier.fillMaxWidth(), fill = !BuildConfig.OWN_MIND) { Welcome.route("agent") }
         BasicText("Free. Hermes or Codex on your computer.", style = s.t(18, 700))
         Btn("What's the difference?", s, Modifier.fillMaxWidth()) { difference = !difference }
-        if (difference) BasicText(if (BuildConfig.OWN_MIND) "Just Pip needs no computer. After seven days, thinking will need a plan. With your own agent, I use the helper you already have. That way stays free." else "I connect to Hermes or Codex, the helper you already have on your computer. Pip is free this way. I'll give you a ready message to send it.", style = s.t(22, 700))
+        if (difference) BasicText(if (BuildConfig.OWN_MIND) "Just Pip needs no computer, only an invitation code for now. With your own agent, I use the helper you already have. That way stays free." else "I connect to Hermes or Codex, the helper you already have on your computer. Pip is free this way. I'll give you a ready message to send it.", style = s.t(22, 700))
       }
       4 -> Options(Meet.WANTS, s, { Meet.WANTS[it] in Meet.wants }, kind = Choice.MANY) { val w = Meet.WANTS[it]; if (w in Meet.wants) Meet.wants.remove(w) else Meet.wants.add(w); Store.prefs.edit().putStringSet("welcomeWants", Meet.wants.toSet()).apply() }
       5 -> { Pick(listOf("Rarely", "Sometimes", "Often"), listOf("quiet", "normal", "chatty").indexOf(Brain.reach), s) { Brain.reach = listOf("quiet", "normal", "chatty")[it]; Brain.tellPrefs() }; BasicText(if (Minds.isOwn) "For now, only reminders you ask for. Small hellos aren't ready yet." else "Only when there is something worth telling you. Not during your quiet hours.", style = s.t(18, 700)) }

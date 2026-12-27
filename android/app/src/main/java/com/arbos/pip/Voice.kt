@@ -13,6 +13,7 @@ import kotlin.math.*
 object Voice {
   var on = false; private set
   private var rec: SpeechRecognizer? = null; private var tape: MediaRecorder? = null; private var file: File? = null; private var meter: Job? = null; private var late: Job? = null
+  private val callbacks = CaptureGate()
   private var held = false; private var said = ""; private var part = ""; private var began = 0L
   private var useTape: Boolean get() = Store.prefs.getBoolean("tape", false); set(v) = Store.prefs.edit().putBoolean("tape", v).apply()
 
@@ -37,25 +38,27 @@ object Voice {
 
   fun begin(c: Context, hold: Boolean) { if (on) return; hush(); on = true; held = hold; said = ""; part = ""; Brain.heard = ""; Brain.level = 0f; began = System.currentTimeMillis(); follow(); Sound.play(R.raw.sig_listen); Brain.mood = Mood.HEAR; Brain.status = "Listening"
     if (!useTape && SpeechRecognizer.isOnDeviceRecognitionAvailable(c)) listen(c) else record(c) }
-  private fun listen(c: Context) { late?.cancel(); rec = SpeechRecognizer.createOnDeviceSpeechRecognizer(c).apply { setRecognitionListener(object : RecognitionListener {
-      override fun onRmsChanged(db: Float) { val l = ((db + 1) / 10).coerceIn(0f, 1f); Brain.level += (l - Brain.level) * .5f; peak = max(peak, l) }
-      override fun onPartialResults(b: Bundle) { part = first(b); Brain.heard = "$said $part".trim() }
-      override fun onResults(b: Bundle) { said = "$said ${first(b).ifEmpty { part }}".trim(); part = ""; Brain.heard = said; if (on && held) again(c) else finish() }
-      override fun onError(e: Int) { when (e) { SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> if (on && held) again(c) else finish()
+  private fun listen(c: Context) { late?.cancel(); val token = callbacks.begin(); rec = SpeechRecognizer.createOnDeviceSpeechRecognizer(c).apply { setRecognitionListener(object : RecognitionListener {
+      override fun onRmsChanged(db: Float) { if (!callbacks.accepts(token)) return; val l = ((db + 1) / 10).coerceIn(0f, 1f); Brain.level += (l - Brain.level) * .5f; peak = max(peak, l) }
+      override fun onPartialResults(b: Bundle) { if (!callbacks.accepts(token)) return; part = first(b); Brain.heard = "$said $part".trim() }
+      override fun onResults(b: Bundle) { if (!callbacks.accepts(token)) return; said = "$said ${first(b).ifEmpty { part }}".trim(); part = ""; Brain.heard = said; if (on && held) again(c) else finish() }
+      override fun onError(e: Int) { if (!callbacks.accepts(token)) return; when (e) { SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> if (on && held) again(c) else finish()
         SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, SpeechRecognizer.ERROR_CANNOT_CHECK_SUPPORT -> { useTape = true; drop(); if (on) record(c) }
         else -> { drop(); if (on && System.currentTimeMillis() - began < 1500) record(c) else finish() } } }
       override fun onReadyForSpeech(b: Bundle?) {}; override fun onBeginningOfSpeech() {}; override fun onBufferReceived(b: ByteArray?) {}; override fun onEndOfSpeech() {}; override fun onEvent(t: Int, b: Bundle?) {} }) }; again(c) }
   private fun first(b: Bundle) = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
   private fun again(c: Context) { rec?.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true).putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, c.packageName)) }
   private fun record(c: Context) { val f = File(Store.dir("files"), "voice-${Seal.id().take(10)}.ogg"); file = f
-    try { tape = MediaRecorder(c).apply { setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION); setOutputFormat(MediaRecorder.OutputFormat.OGG); setAudioEncoder(MediaRecorder.AudioEncoder.OPUS); setAudioSamplingRate(16000); setAudioEncodingBitRate(28000); setOutputFile(f); prepare(); start() } }
-    catch (e: Exception) { on = false; ears?.cancel(); Brain.mood = Mood.IDLE; tape?.release(); tape = null; f.delete(); Brain.rest(); Brain.status = "The microphone is busy"; return }
+    try { val recorder = MediaRecorder(c); tape = recorder; recorder.apply { setAudioSource(MediaRecorder.AudioSource.VOICE_RECOGNITION); setOutputFormat(MediaRecorder.OutputFormat.OGG); setAudioEncoder(MediaRecorder.AudioEncoder.OPUS); setAudioSamplingRate(16000); setAudioEncodingBitRate(28000); setOutputFile(f); prepare(); start() } }
+    catch (e: Exception) { on = false; ears?.cancel(); Brain.mood = Mood.IDLE; runCatching { tape?.release() }; tape = null; file = null; f.delete(); Brain.rest(); Brain.status = "The microphone is busy"; return }
     Brain.status = "Listening"; meter = Brain.scope.launch { while (true) { loud(20 * log10(max(tape?.maxAmplitude ?: 0, 20) / 32767f)); delay(40) } } }
   fun end() { if (!on) return; on = false; if (tape != null) return stopTape(true); if (rec == null) return finish()
     rec?.stopListening(); late = Brain.scope.launch { delay(2500); finish() } }
-  private fun stopTape(send: Boolean) { meter?.cancel(); val secs = ((System.currentTimeMillis() - began) / 1000f).roundToInt(); val shape = print(); val good = runCatching { tape?.stop() }.isSuccess && System.currentTimeMillis() - began > 700; tape?.release(); tape = null; val f = file; file = null; Brain.mood = Mood.IDLE; Brain.rest()
+  private fun stopTape(send: Boolean) { meter?.cancel(); val secs = ((System.currentTimeMillis() - began) / 1000f).roundToInt(); val shape = print(); val good = runCatching { tape?.stop() }.isSuccess && System.currentTimeMillis() - began > 700; runCatching { tape?.release() }; tape = null; val f = file; file = null; Brain.mood = Mood.IDLE; Brain.rest()
     if (send && good && f != null) { Brain.held = Held("voice.ogg", "audio/ogg", f, null, shape, max(1, secs)); Brain.tell("") } else { f?.delete(); if (send) Brain.status = "Hold a little longer" } }
-  private fun drop() { rec?.destroy(); rec = null }
+  private fun drop() { callbacks.close(); val r = rec; rec = null; runCatching { r?.cancel() }; runCatching { r?.destroy() } }
   private fun finish() { late?.cancel(); on = false; drop(); val secs = ((System.currentTimeMillis() - began) / 1000f).roundToInt(); val shape = print(); val t = said.ifEmpty { part }; said = ""; part = ""; Brain.heard = ""; Brain.mood = Mood.IDLE; Brain.rest(); if (t.isNotEmpty()) Brain.tell(t, shape, max(1, secs)) else Brain.feel(Mood.SHRUG, 1600, "I didn't catch that") }
-  fun cancel() { if (!on && rec == null && tape == null) return; on = false; late?.cancel(); ears?.cancel(); drop(); if (tape != null) stopTape(false); Brain.heard = ""; Brain.mood = Mood.IDLE; Brain.rest() }
+  fun cancel() { if (!on && rec == null && tape == null) return; on = false; held = false; late?.cancel(); late = null; ears?.cancel(); ears = null; meter?.cancel(); meter = null
+    // Invalidate before cancel/destroy: some recognizers deliver a queued final result even after cancellation.
+    said = ""; part = ""; drop(); if (tape != null) stopTape(false); file?.delete(); file = null; trace.clear(); peak = 0f; Brain.level = 0f; Brain.heard = ""; Brain.mood = Mood.IDLE; Brain.rest(); Typing.voiceCancelled() }
 }

@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
   override fun onNewIntent(i: Intent) { super.onNewIntent(i); handle(i) }
   private fun handle(i: Intent) { i.getStringExtra("show")?.let(Brain::look); i.getStringExtra("play")?.let(Play::open); when (i.action) {
     Intent.ACTION_ASSIST, Intent.ACTION_VOICE_COMMAND -> summoned = true
-    Intent.ACTION_VIEW -> i.dataString?.let { if (!Brain.invite(it)) Brain.pairing = Pairing.Failed("That isn't a Pip link. Ask your agent for a new one.") }
+    Intent.ACTION_VIEW -> i.dataString?.let { if (!Invite.open(it) && !Brain.invite(it)) Brain.pairing = Pairing.Failed("That isn't a Pip link. Ask your agent for a new one.") }
     Intent.ACTION_SEND -> { val u = i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java); if (u != null) { Tips.used("share"); swallow(u) } else i.getStringExtra(Intent.EXTRA_TEXT)?.let { val note = runCatching { Known.shared(it, i.getStringExtra(Intent.EXTRA_SUBJECT) ?: i.getStringExtra(Intent.EXTRA_TITLE)) }.getOrNull(); Brain.eat(Held(it.take(60), null, null, if (note != null) "$it\n$note" else it)) } } } }
   /** Copies what was shared before the other app takes back access. Big photos are made smaller. */
   private fun swallow(u: Uri) { if (u.scheme != "content") return; Brain.scope.launch { val h = withContext(Dispatchers.IO) { runCatching { val mime = contentResolver.getType(u) ?: "application/octet-stream"
