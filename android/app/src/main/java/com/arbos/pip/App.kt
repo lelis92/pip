@@ -118,7 +118,7 @@ private val MIC = listOf("000111000", "000111000", "000111000", "010111010", "01
 /** What to send an agent that has never heard of Pip: what this is, what to install, and what to send back. */
 object Setup {
   const val HERMES = "Please connect my phone to Pip. Pip is an Android app that gives you a face on my phone, so we can talk there. It needs the Hermes plugin from https://github.com/lelis92/pip-companion\n\n1. If you don't have the plugin yet, run: hermes plugins install lelis92/pip-companion --enable\n2. Check that the gateway is running (hermes gateway status), because it is what answers me in Pip. If it is not, start it. If it was running before the plugin was installed, it may need a restart; ask me first.\n3. Run this in the background and leave it running until I am connected: hermes pip connect\n4. Send me the link it prints straight away. I'll open it on my phone. It works once, for 15 minutes."
-  const val CODEX = "Please connect my phone to Pip. Pip is an Android app that gives you a face on my phone, so we can talk there. It needs a small program from https://github.com/lelis92/pip-codex\n\n1. Read the README there. It needs uv; if uv is missing, ask me before you install it.\n2. Run this in the background and leave it running: uvx --from git+https://github.com/lelis92/pip-codex pip-codex connect\n3. Send me the link it prints straight away. I'll open it on my phone. It works once, for 15 minutes."
+  const val CODEX = "Please connect my phone to Pip. Pip is an Android app that gives you a face on my phone, so we can talk there. It needs a small program from https://github.com/lelis92/pip-codex\n\n1. Read the README there. It needs uv; if uv is missing, ask me before you install it.\n2. Tell me in one sentence that it installs Pip and makes it start by itself with this computer, then run: uvx --from git+https://github.com/lelis92/pip-codex pip-codex connect (it prints a link first and finishes once my phone has connected; it must run on this computer, not in Codex Cloud or a container).\n3. Send me the link it prints straight away. I'll open it on my phone. It works once, for 15 minutes."
 }
 @Composable fun AgentHello(s: Skin) { val cb = LocalClipboardManager.current; val c = LocalContext.current; var note by remember { mutableStateOf<String?>(null) }; val p = Brain.pairing
   fun ask(who: String, words: String) { Store.prefs.edit().putString("agentKind", who).apply(); note = "Send that message to $who. It will answer with a link. Open the link on this phone, or copy it and come back."
@@ -143,7 +143,7 @@ const val VOICE = 38
 /** The half of him on the computer needs something before it can keep up. */
 @Composable private fun HalfLine(s: Skin) { val h = Brain.half; val old = Brain.oldHalf; Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.ink, Edge).padding(14.dp), Arrangement.spacedBy(10.dp)) {
   BasicText(if (old) "The half of me on your computer is behind. Shall I ask it to catch up? After this it does so by itself." else if (h?.how == "asks") "The half of me on your computer has an update that asks for something new. ${h.what}. Is that all right?" else "The other half of me has something new, and Hermes wants your yes on the computer first. Could you say yes to it there? I'll catch up after.", style = s.t(18, 700, lh = 1.28f))
-  Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { if (old || h?.how == "asks") Btn(if (old) "Ask it" else "Yes, update", s, Modifier.weight(1f), fill = true) { Brain.halfYes() }; Btn("Later", s) { Brain.halfLater() } } } }
+  Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { if (old || h?.how == "asks") Btn(if (old) "Ask it" else "Yes, update", s, Modifier.weight(1f), fill = true) { if (old) shareComputer(Store.app, "Could you bring the Pip part on this computer up to date? In Hermes it is pip-companion. In Codex, follow Updating at https://github.com/lelis92/pip-codex. Keep my phone connected without making a new link, and tell me when it is done.", "your agent") else Brain.halfYes() }; Btn("Later", s) { Brain.halfLater() } } } }
 
 @Composable fun Now(s: Skin, talk: (Boolean) -> Unit, photo: () -> Unit, view: (Msg) -> Unit, go: (String) -> Unit, past: () -> Unit) { Column(Modifier.fillMaxSize()) {
   val sc = rememberScrollState(); val z = Brain.log.firstOrNull { it.id == Brain.shown }; val last = Brain.log.lastOrNull(); val mine = last?.takeIf { it.mine }; val hearing = Brain.mood == Mood.HEAR; val live = z?.id == Brain.shown && Brain.words < 9999
@@ -166,10 +166,11 @@ const val VOICE = 38
       if (working) Working(s, alone = mine != null || z == null) } }
   val spread = remember { Animatable(0f) }; LaunchedEffect(hearing) { spread.animateTo(if (hearing) 1f else 0f, tween(if (Brain.calm) 160 else if (hearing) 900 else 520, easing = Ease)) }; val busyHere by remember { derivedStateOf { spread.value > 0f } }
   val free = Brain.typed < 0 && !hearing && Brain.held == null; LaunchedEffect(Brain.mood) { if (Brain.mood == Mood.IDLE) { delay(5000); if (Brain.front) Tips.offer() } }
-  if (last == null && free && Brain.mood != Mood.THINK && Hands.need == null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf("What needs me today?", Brain.SHOW).forEach { c -> Btn(c, s, Modifier.fillMaxWidth(), start = true) { Brain.tell(c) } } }
+  if (last == null && free && (Minds.isOwn || Brain.online == true) && Brain.mood != Mood.THINK && Hands.need == null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf("What needs me today?", Brain.SHOW).forEach { c -> Btn(c, s, Modifier.fillMaxWidth(), start = true) { Brain.tell(c) } } }
   else if (!hearing && Brain.log.size > 1 && Brain.typed < 0 && Brain.held == null) BasicText("Earlier", Modifier.clickable(role = Role.Button) { past() }.heightIn(min = 48.dp).wrapContentHeight(), s.t(17, 700))
   if (Brain.waiting > 0 && Brain.typed < 0 && !hearing) Btn(if (Brain.waiting == 1) "I still need an answer" else "I still need ${Brain.waiting} answers", s, Modifier.fillMaxWidth().padding(bottom = 6.dp), fill = true) { Brain.recall() }
-  if (free && Hands.need != null) NeedLine(s)
+  if (free && !Minds.isOwn && (Brain.online != true || Brain.keepTip.isNotEmpty())) ComputerLine(s)
+  else if (free && Hands.need != null) NeedLine(s)
   else if (free && Connected.offer != null) OfferLine(s) { go("connections") }
   else if (free && !working && (Update.line || (!Minds.isOwn && Brain.halfLine))) { if (Update.line) UpdateLine(s) else HalfLine(s) }
   else if (free && Tunes.show) NowPlaying(s)
@@ -304,7 +305,7 @@ private fun stateOf(p: Page, snags: Int, looked: String): String { val clock = {
         Menu.groups.forEach { g -> Entry(g.title, stateOf(g, snags, looked), g.icon, s, needs(g, snags)) { page = g } }
         WayOut(CLOSE, "Close", s) { close() } }
       else {
-        if (at == Page.SERVICE) Connected.all.firstOrNull { it.id == service }?.let { x -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.s + Gap.xs)) { Picture(servicePic(x.id)); BasicText(x.title, Modifier.semantics { heading() }, s.page()) } }
+        if (at == Page.SERVICE) Connected.all.firstOrNull { it.id == service }?.let { x -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.s + Gap.xs)) { ServiceIcon(x.id, s, Modifier.size(40.dp)); BasicText(x.title, Modifier.semantics { heading() }, s.page()) } }
         else BasicText(titleOf(at), Modifier.semantics { heading() }, s.page())
         if (at.group) { Spacer(Modifier.height(Gap.s))
           Menu.pages(at, Brain.paired).forEach { p -> Entry(titleOf(p), stateOf(p, snags, looked), p.icon, s, needs(p, snags)) { page = p } }

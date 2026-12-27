@@ -53,7 +53,7 @@ object Link {
     when (m.optString("t")) {
       "msg" -> { take(m.getString("id"), m.getString("c")); w.send(JSONObject().put("t", "ack").put("n", m.getLong("n")).toString()) }
       "live" -> runCatching { c.open("live", m.getString("c")) }.getOrNull()?.let { Brain.take("live", it) }
-      "peer" -> Brain.peer(m.getBoolean("on"))
+      "peer" -> Brain.peer(m.getBoolean("on"), m.optLong("seen"))
       "gone" -> Brain.cutOff() } }
   /** Main thread only. Repeats are normal: a message can come by push and again by socket. */
   private fun take(id: String, c: String) { if (!Store.fresh(id)) return
@@ -88,7 +88,16 @@ object Link {
     return JSONObject().put("f", id).put("n", n).put("name", name).put("mime", mime) }
 
   var token: String? = null; set(v) { field = v; if (v != null) ws?.send(JSONObject().put("t", "fcm").put("token", v).toString()) }
-  fun adopt(d: Device) { close(); ch = null; Store.device = d; Store.dir("out").listFiles()?.forEach { it.delete() }; Store.prefs.edit().remove("told").remove("name").apply(); Store.save(Brain.log); open() }
+  private fun retire(d: Device) {
+    val old = ws
+    if (old != null && Brain.linked && old.send("""{"t":"close"}""")) return
+    val c = Channel(d.secret)
+    http.newWebSocket(Request.Builder().url("${d.relay}/v1/${c.room}?role=phone").header("authorization", "Bearer ${c.token}").build(), object : WebSocketListener() {
+      override fun onOpen(w: WebSocket, r: Response) { w.send("""{"t":"close"}"""); w.close(1000, null) }
+      override fun onClosing(w: WebSocket, code: Int, reason: String) { w.close(1000, null) }
+    }).also { w -> Brain.scope.launch { delay(12_000); w.cancel() } }
+  }
+  fun adopt(d: Device) { Store.device?.takeUnless { it.secret.contentEquals(d.secret) && it.relay == d.relay }?.let(::retire); close(); pump?.cancel(); pump = null; ch = null; Store.device = d; Store.dir("out").listFiles()?.forEach { it.delete() }; Store.prefs.edit().remove("told").remove("name").apply(); Store.save(Brain.log); Brain.newComputer(); Brain.tellPrefs(); open() }
   /** Tells the relay to erase the room; the agent forgets the phone when it hears. */
   fun part() { ws?.send("""{"t":"close"}"""); wanted = false; again?.cancel(); ws?.close(1000, null); ws = null; ch = null; Store.wipe() }
 }

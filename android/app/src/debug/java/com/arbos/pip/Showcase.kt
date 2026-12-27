@@ -71,8 +71,8 @@ class Showcase : ComponentActivity() {
   listOf(Glyphs.SMILE, Glyphs.BELL, Glyphs.HAND, Glyphs.HEART, Glyphs.BULB, Glyphs.CHAT, Glyphs.SWATCH, Glyphs.IMAGE, Glyphs.ALARM, Glyphs.PHONE, Glyphs.SPARKLES, Glyphs.LAPTOP, Glyphs.DOWNLOAD, Glyphs.CARDS, Glyphs.EYE, Glyphs.NOTE,
     Glyphs.LINK_OUT, Glyphs.MUSIC, Glyphs.CALENDAR, Glyphs.ZAP, Glyphs.POINTER, Glyphs.MIC, Glyphs.LEAF, Glyphs.MOON, Glyphs.WAVES, Glyphs.CHECK, Glyphs.ALERT, Glyphs.INFO, Glyphs.MAIL, Glyphs.PLUG).chunked(6).forEach { r ->
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { r.forEach { Box(Modifier.size(44.dp), Alignment.Center) { Glyph(it, s.ink) } } } }
-  BasicText("Services, our own drawings", style = s.title())
-  Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { listOf("gmail", "gcal", "outlook", "drive", "notion", "todoist", "music").forEach { Picture(servicePic(it)) } } }
+  BasicText("Services on this phone", style = s.title())
+  Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) { listOf("gmail", "gcal").forEach { ServiceIcon(it, s, Modifier.size(40.dp)) } } }
 
 /** The top bar and the writing line on the main screen: Play and settings, then Send and Talk. */
 @Composable private fun Bar(s: Skin) { LaunchedEffect(Unit) { Brain.draft = "See you at eight" }

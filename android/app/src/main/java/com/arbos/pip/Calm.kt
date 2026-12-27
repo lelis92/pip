@@ -81,21 +81,6 @@ object Glyphs {
   val x0 = (size.width - u * rows[0].length) / 2; val y0 = (size.height - u * rows.size) / 2
   rows.forEachIndexed { j, r -> r.forEachIndexed { i, x -> if (x == '#' || x == '1') drawRect(c, Offset(x0 + i * u, y0 + j * u), androidx.compose.ui.geometry.Size(u * .88f, u * .88f)) } } }
 
-/** A coloured picture of our own on a 14 by 14 grid. One letter per light: I ice, W white, Y yellow, O orange, P pink, G green. */
-class Pic(val rows: List<String>)
-object Pics {
-  val ENVELOPE = Pic(listOf("..............", "..............", ".IIIIIIIIIIII.", ".kIIIIIIIIIIk.", ".IkIIIIIIIIkI.", ".IIkIIIIIIkII.", ".IIIkIIIIkIII.", ".IIIIkYYkIIII.", ".IIIIIYYIIIII.", ".IIIIIIIIIIII.", ".IIIIIIIIIIII.", ".IIIIIIIIIIII.", "..............", ".............."))
-  val CALENDAR_PAGE = Pic(listOf("..............", "...W......W...", ".OOWOOOOOOWOO.", ".OOOOOOOOOOOO.", ".WWWWWWWWWWWW.", ".WkWkWkWkWkWW.", ".WWWWWWWWWWWW.", ".WkWkWGGWkWkW.", ".WWWWWGGWWWWW.", ".WkWkWkWkWkWW.", ".WWWWWWWWWWWW.", ".WWWWWWWWWWWW.", "..............", ".............."))
-  val TRAY = Pic(listOf("..............", "..............", "...WWWWWWWW...", "...WkkkkkkW...", "...WWWWWWWW...", "...WkkkkWWW...", ".IIWWWWWWWWII.", ".IIIIIIIIIIII.", ".IIIIWWWWIIII.", ".IIIIIIIIIIII.", ".IIIIIIIIIIII.", "..............", "..............", ".............."))
-  val FOLDER = Pic(listOf("..............", "..............", ".YYYYY........", ".YYYYYY.......", ".YYYYYYYYYYYY.", ".OOOOOOOOOOOO.", ".YYYYYYYYYYYY.", ".YYYYYYYYYYYY.", ".YYYYYYYYYYYY.", ".YYYYYYYYYYYY.", ".YYYYYYYYYYYY.", "..............", "..............", ".............."))
-  val NOTEBOOK = Pic(listOf("..............", "..PPWWWWWWWW..", "..PPWWWWWWWW..", "..PPWkkkkkWW..", "..PPWWWWWWWW..", "..PPWkkkkWWW..", "..PPWWWWWWWW..", "..PPWkkkkkWW..", "..PPWWWWWWWW..", "..PPWkkkWWWW..", "..PPWWWWWWWW..", "..PPWWWWWWWW..", "..............", ".............."))
-  val CHECKLIST = Pic(listOf("..............", "..WWWWWWWWWW..", "..WWWWWWWWWW..", "..WWWWWWWWGW..", "..WkkkkWWGWW..", "..WWWWWGWGWW..", "..WWWWWWGWWW..", "..WWWWWWWWWW..", "..WkkkkkkkWW..", "..WWWWWWWWWW..", "..WkkkkkWWWW..", "..WWWWWWWWWW..", "..............", ".............."))
-  val TUNE = Pic(listOf("..............", "......PPPPPP..", "......PPPPPP..", "......P....P..", "......P....P..", "......P....P..", "......P....P..", "....PPP..PPP..", "...PPPP.PPPP..", "...PPPP.PPPP..", "....PP...PP...", "..............", "..............", ".............."))
-  val colours = mapOf('I' to Color(0xFF8FE3FF), 'W' to Color(0xFFF2F2F0), 'Y' to Color(0xFFFFD60A), 'O' to Color(0xFFFF9A3D), 'P' to Color(0xFFFF9EC4), 'G' to Color(0xFF7BE36B))
-}
-@Composable fun Picture(p: Pic, m: Modifier = Modifier.size(42.dp)) = Canvas(m.clearAndSetSemantics { }) { val u = size.minDimension / 14
-  p.rows.forEachIndexed { j, r -> r.forEachIndexed { i, x -> Pics.colours[x]?.let { drawRect(it, Offset(i * u, j * u), androidx.compose.ui.geometry.Size(u * .88f, u * .88f)) } } } }
-
 /** What waits behind an info button: a title and a few short points. */
 class Info(val title: String, val points: List<String>)
 
@@ -140,11 +125,11 @@ class Info(val title: String, val points: List<String>)
 @Composable fun Section() = Spacer(Modifier.height(Gap.m))
 
 /** One service: its picture, its name, how it stands, and one button. The rest of the line opens its page. */
-@Composable fun ServiceRow(pic: Pic, name: String, state: String, action: String?, s: Skin, open: () -> Unit, act: () -> Unit) { val b = buzz()
-  Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open $name") { b(Hap.CONTEXT_CLICK); open() }.heightIn(min = 72.dp).padding(vertical = Gap.xs), Arrangement.spacedBy(Gap.s + Gap.xs), Alignment.CenterVertically) {
-    Picture(pic)
+@Composable fun ServiceRow(id: String, name: String, state: String, action: String?, s: Skin, open: () -> Unit, act: () -> Unit) { val b = buzz()
+  Column(verticalArrangement = Arrangement.spacedBy(Gap.s)) { Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open $name") { b(Hap.CONTEXT_CLICK); open() }.heightIn(min = 72.dp).padding(vertical = Gap.xs), Arrangement.spacedBy(Gap.s + Gap.xs), Alignment.CenterVertically) {
+    ServiceIcon(id, s, Modifier.size(40.dp))
     Column(Modifier.weight(1f).semantics(mergeDescendants = true) { }) { BasicText(name, style = s.title()); BasicText(state, style = s.line()) }
-    if (action != null) Btn(action, s) { act() } else Glyph(Glyphs.NEXT, s.ink, Modifier.size(width = 13.dp, height = 18.dp)) } }
+    if (action != null && roomy()) Btn(action, s) { act() } else if (action == null) Glyph(Glyphs.NEXT, s.ink, Modifier.size(width = 13.dp, height = 18.dp)) }; if (action != null && !roomy()) Btn(action, s, Modifier.fillMaxWidth()) { act() } } }
 
 /** A value stepped down and up with two equal buttons; arrows when the value is a time. */
 @Composable fun Stepper(value: String, s: Skin, less: String, more: String, said: String = value, arrows: Boolean = false, down: () -> Unit, up: () -> Unit) {

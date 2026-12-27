@@ -34,7 +34,7 @@ object Brain {
   fun become(k: String) { temper = k; Tips.used("temper"); tone = ""; tellPrefs(); if (mood == Mood.SLEEP) mood = Mood.IDLE; feeling?.cancel(); status = Speech.hello(k) }
   private fun keepPrefs() = Store.prefs.edit().putString("reach", reach).putBoolean("quiet", quiet).putInt("from", from).putInt("to", to).putBoolean("own", own).putString("temper", temper).apply()
   fun rename(n: String) { Store.prefs.edit().apply { if (n.isBlank()) remove("name") else putString("name", n.trim().take(40)) }.apply(); nameHost(); rest() }
-  private fun nameHost() { host = Store.prefs.getString("name", null) ?: Store.device?.host ?: "your computer" }
+  private fun nameHost() { host = computerName(Store.prefs.getString("name", null) ?: Store.device?.host ?: "your computer") }
   /** Questions put off with "Not now". They stay open, and one button brings them back. */
   val aside = mutableStateListOf<String>()
   val waiting by derivedStateOf { log.count { it.open && it.id in aside } }
@@ -70,8 +70,8 @@ object Brain {
   val night get() = Calendar.getInstance().get(Calendar.HOUR_OF_DAY).let { it >= 23 || it < 6 }
   private val calmMoods = listOf(Mood.IDLE, Mood.SLEEP, Mood.POKED, Mood.GLAD, Mood.DIZZY, Mood.WORRY, Mood.LIFT, Mood.EAT, Mood.PURR, Mood.SHRUG, Mood.PLAY)
   fun rest() { charge = 0f
-    mood = when { mood == Mood.HEAR && Voice.on -> Mood.HEAR; ask != null -> Mood.ASK; busy -> Mood.THINK; typed >= 0 -> Mood.LISTEN; paired && online == false && front -> Mood.WORRY; else -> Mood.IDLE }
-    status = when { Minds.isOwn -> if (busy) "Thinking" else "Here"; !paired -> "Pip"; Meet.on -> "Nice to meet you"; ask != null -> "Waiting for you"; busy -> "Working on it"; !linked -> "Finding your agent"; online == false -> "Can't reach $host"; night -> "Up late, are we"; else -> if (temper == "pip") Heart.line() else "Here" }; Heart.drift() }
+    mood = when { mood == Mood.HEAR && Voice.on -> Mood.HEAR; ask != null -> Mood.ASK; busy -> Mood.THINK; typed >= 0 -> Mood.LISTEN; else -> Mood.IDLE }
+    status = when { Minds.isOwn -> if (busy) "Thinking" else "Here"; !paired -> "Pip"; Meet.on -> "Nice to meet you"; ask != null -> "Waiting for you"; busy -> "Working on it"; !linked || online != true -> computerLine; night -> "Up late, are we"; else -> if (temper == "pip") Heart.line() else "Here" }; Heart.drift() }
 
   // ---- a passing feeling, then back to whatever is true
   private var feeling: Job? = null
@@ -107,7 +107,7 @@ object Brain {
   fun renewHalf() = Link.send(JSONObject().put("k", "half").put("go", true))
   val halfLine get() = System.currentTimeMillis() > halfHush && !busy && (oldHalf || half?.how in listOf("asks", "look"))
   fun halfLater() { halfHush = System.currentTimeMillis() + 20 * 3_600_000L; Store.prefs.edit().putLong("halfHush", halfHush).apply() }
-  fun halfYes() { val h = half; halfLater(); if (oldHalf) tell("Could you update the Pip part on this computer for me? In Hermes it's the add-on called pip-companion. In Codex, the steps are under Updating at https://github.com/lelis92/pip-codex. Please keep my phone connected, don't make a new link, and tell me when it's done.") else if (h != null) { Link.send(JSONObject().put("k", "half").put("yes", h.new)); feel(Mood.GLAD, 1800, "Thank you") } }
+  fun halfYes() { val h = half; halfLater(); if (!oldHalf && h != null) { Link.send(JSONObject().put("k", "half").put("yes", h.new)); feel(Mood.GLAD, 1800, "Thank you") } }
   /** What he calls the person he belongs to. */
   var you by mutableStateOf(""); fun call(n: String) { you = n.trim().take(40); Store.prefs.edit().putString("you", you).apply() }
   private fun dear(s: String) = if (you.isEmpty()) s else "$s, $you"
@@ -119,13 +119,33 @@ object Brain {
     else { next = null; turning?.cancel(); doing = ""; if (busy && how == "success" && System.currentTimeMillis() - busySince > 60_000) proud = true; busy = false }
     if (mood == Mood.THINK || mood in calmMoods) settle() }
   private var proud = false
-  fun peer(on: Boolean) { val was = online; online = on; if (on) askHalf(); if (!on) { busy = false; doing = "" }
+  val computer = ComputerState()
+  var computerLine by mutableStateOf("Looking for your computer…"); private set
+  var computerKind by mutableStateOf(ComputerState.Kind.LOOKING); private set
+  var computerSince by mutableStateOf(""); private set
+  var keepTip by mutableStateOf(""); private set
+  private var connectionWatch: Job? = null
+  private var connectionLoaded = false
+  private fun loadConnection() { if (connectionLoaded) return; connectionLoaded = true
+    computer.restore(Store.prefs.getString("computerBye", "")!!, Store.prefs.getLong("computerByeAt", 0)) }
+  private fun saveConnection() { Store.prefs.edit().putString("computerBye", computer.why).putLong("computerByeAt", computer.byeAt).putLong("computerSeen", computer.seen).apply() }
+  fun refreshComputer() { val elapsed = android.os.SystemClock.elapsedRealtime()
+    computerLine = computer.line(elapsed, host); computerKind = computer.kind(elapsed)
+    computerSince = if (computer.longGap(elapsed)) "Since " + java.text.SimpleDateFormat("EEE, d MMM, HH:mm", java.util.Locale.getDefault()).format(java.util.Date(computer.seen)) else "" }
+  fun hushKeepTip() { keepTip = ""; Store.prefs.edit().putBoolean("computerTipSeen", true).apply() }
+  fun newComputer() { connectionWatch?.cancel(); connectionWatch = null; connectionLoaded = true; computer.peer(true, 0, 0, 0); online = null; linked = false; keepTip = ""; half = null; oldHalf = false; asking?.cancel(); asking = null
+    Store.prefs.edit().remove("computerTipSeen").remove("computerSeen").remove("computerBye").remove("computerByeAt").apply(); peer(false) }
+  fun peer(on: Boolean, seen: Long = 0) { loadConnection(); val was = online; online = on
+    computer.peer(on, seen.takeIf { it > 0 } ?: Store.prefs.getLong("computerSeen", 0), System.currentTimeMillis(), android.os.SystemClock.elapsedRealtime()); saveConnection(); refreshComputer()
+    connectionWatch?.cancel(); connectionWatch = if (on) null else scope.launch { while (true) { delay(1000); refreshComputer(); if (mood in calmMoods) settle() } }
+    if (on) { asking?.cancel(); asking = null; askHalf() }; if (!on) { busy = false; doing = "" }
     if (mood in calmMoods || mood == Mood.THINK) { if (was == false && on) feel(Mood.GLAD, 1800, "There you are") else settle() } }
   private fun put(m: Msg) { val i = log.indexOfFirst { it.id == m.id }; if (i >= 0) log[i] = m else { log.add(m); while (log.size > 400) log.removeAt(0) }; Store.save(log) }
 
   fun take(id: String, o: JSONObject) { Heart.heard(o, front); when (o.optString("k")) {
+    "bye" -> { loadConnection(); computer.bye(o.optString("why"), o.optLong("at"), android.os.SystemClock.elapsedRealtime()); saveConnection(); refreshComputer() }
     "doing" -> does(o.getString("text"))
-    "half" -> { half = Half(o.getString("v"), o.optString("of"), o.optString("new"), o.optString("how"), o.optString("what")); oldHalf = false }
+    "half" -> { half = Half(o.getString("v"), o.optString("of"), o.optString("new"), o.optString("how"), o.optString("what")); oldHalf = false; o.optString("of").takeIf { it in listOf("Codex", "Hermes") }?.let { Store.prefs.edit().putString("agentKind", it).apply() }; if (!Store.prefs.getBoolean("computerTipSeen", false)) keepTip = ComputerHelp.tip(o.optString("keep")) }
     "you" -> { val n = o.optString("name"); if (n.isNotBlank()) { call(n); Meet.known() } }
     "busy" -> work(o.getBoolean("on"), o.optString("how"))
     "part" -> File(Store.dir("in"), "${name(o.getString("f"))}.${o.getInt("i")}").writeBytes(android.util.Base64.decode(o.getString("b"), 0))
@@ -245,5 +265,5 @@ object Brain {
   private fun fail(s: String) { pairing = Pairing.Failed(s); mood = Mood.WORRY; status = "Not connected" }
   fun cutOff() { if (paired) { Link.part(); reset(); pairing = Pairing.Failed("Your agent disconnected me. Ask it for a new link to connect again.") } }
   fun leave() { Link.part(); reset() }
-  private fun reset() { half = null; oldHalf = false; asking?.cancel(); asking = null; doing = ""; Bells.wipe(); focus = null; log.clear(); aside.clear(); queue.clear(); shown = null; paired = false; online = null; linked = false; busy = false; mood = Mood.IDLE; rest(); Widget.refresh() }
+  private fun reset() { connectionWatch?.cancel(); connectionWatch = null; connectionLoaded = false; keepTip = ""; half = null; oldHalf = false; asking?.cancel(); asking = null; doing = ""; Bells.wipe(); focus = null; log.clear(); aside.clear(); queue.clear(); shown = null; paired = false; online = null; linked = false; busy = false; mood = Mood.IDLE; rest(); Widget.refresh() }
 }

@@ -25,9 +25,12 @@ you). A phone can only reach it if it can reach that address, for example an emu
    ([BUILDING.md](BUILDING.md)), and the project's service-account JSON as a secret:
    `npx wrangler secret put FCM_KEY`. Without it the relay works, without pushes.
 
-`relay/public/` is served as static files. `halves.json` tells installed computer halves which versions exist;
-`release.sh` and `halves.sh` write the official one. The official relay also serves the signed app (`pip.apk`,
-`app.json`); a relay of your own does not need them.
+`relay/public/` is served as static files. `signed/hermes.json` and `signed/codex.json` are the maintainer's signed
+release statements; installed computer halves update only to what they name, from whichever relay they use, so a
+relay of your own serves the ones that were in `relay/public/signed/` when you deployed it (copy newer ones over to
+pass on newer releases; nobody can alter them). `halves.json` is for copies from before signed updates; `release.sh`
+and `halves.sh` write the official one. The official relay also serves the signed app (`pip.apk`, `app.json`); a relay
+of your own does not need them.
 
 ## Using it
 
