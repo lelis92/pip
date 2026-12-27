@@ -38,6 +38,6 @@ internal object Menu {
     "Gmail" to Page.CAN, "Google Calendar" to Page.CAN, "Connect" to Page.CAN, "Only look or Look and do" to Page.SERVICE, "Disconnect" to Page.SERVICE, "Add another account" to Page.SERVICE, "Connect again" to Page.SERVICE,
     "Cards I can show" to Page.CAN,
     "Souvenirs" to Page.KEPT, "Our garden" to Page.MADE, "Our sky" to Page.MADE, "Our tunes" to Page.MADE, "Sand and breathing" to Page.MADE, "Forget what we made" to Page.MADE,
-    "Thinking today" to Page.COMPUTER, "What I remember" to Page.COMPUTER, "Forget everything" to Page.COMPUTER, "Name this computer" to Page.COMPUTER, "Connect another agent" to Page.COMPUTER, "Switch to Just Pip" to Page.COMPUTER,
+    "Thinking today" to Page.COMPUTER, "What I remember" to Page.COMPUTER, "Forget everything" to Page.COMPUTER, "Name this computer" to Page.COMPUTER, "Connect another agent" to Page.COMPUTER, "Switch to Just Pip" to Page.COMPUTER, "Back to my agent" to Page.COMPUTER,
     "Look for updates" to Page.UPDATES, "Install an update" to Page.UPDATES, "What's new" to Page.THINK, "Meet me again" to Page.THINK)
 }

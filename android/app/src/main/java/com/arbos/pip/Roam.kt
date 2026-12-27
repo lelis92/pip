@@ -39,6 +39,7 @@ class Room(val cols: Float, val rows: Float, val top: Float = 2f, val bottom: Fl
 
 /** What he senses, set before every step. */
 class Sense { var lean = "pip"; var passing = "pip"; var energy = 0f; var soft = 0f; var hour = 12; var tilt = 0f
+  var gravity = PaperGravity(0f, 1f)
   var reduced = false; var roam = true; var busy = false; var asleep = false; var idle = true }
 
 /** How many noticeable things he did at the glass today, and the last one, kept across restarts. */
@@ -110,6 +111,7 @@ object Glass {
 /** Where he is on the whole screen, apart from how he looks. Long rests, a few unhurried trips, and only now and then something at the glass. */
 class Roamer(private val rnd: Random = Random.Default, private val ledger: Ledger = MemLedger()) {
   enum class Phase { REST, LOOK, GO, ACT, FADE }
+  val fall = Fall()
   var room = Room(36f, 80f); private set
   var x = 18f; private set; var y = 37.6f; private set
   var phase = Phase.REST; private set
@@ -129,6 +131,8 @@ class Roamer(private val rnd: Random = Random.Default, private val ledger: Ledge
 
   /** A new screen, a turn of the phone, or the lock screen coming or going. He keeps his place if it is still allowed. */
   fun place(r: Room, seen: Boolean) { val wasMid = abs(x - room.middle.x) < .5f && abs(y - room.middle.y) < .5f; room = r
+    fall.resize(r)
+    if (fall.active) { x = fall.x; y = fall.y; return }
     val k = if (wasMid) r.middle else r.keep(x, y); if (k.x == x && k.y == y) return
     if (seen && phase == Phase.REST) go(Spot("kept", k.x, k.y), 1.4f, "settle") else { x = k.x; y = k.y; if (phase != Phase.REST) { phase = Phase.REST; act = null; then = null; until = now + 8 } } }
   /** Out of sight. */
@@ -138,7 +142,7 @@ class Roamer(private val rnd: Random = Random.Default, private val ledger: Ledge
     if (s.roam && !s.busy && away > 600 && rnd.nextFloat() < .5f) { val sp = spotFor(pickMove(s, true), s); x = sp.x; y = sp.y; goal = sp; side = sp.side }
     until = t + 12 + rnd.nextDouble() * 28 }
   /** Time for a nap. Now and then he first walks somewhere cosy; true if he did, and napNow says when he is there. */
-  fun nap(s: Sense): Boolean { if (!s.roam || s.busy || s.reduced || phase != Phase.REST || goal.kind == "corner" || goal.kind == "bottom" || rnd.nextFloat() > .45f) return false
+  fun nap(s: Sense): Boolean { if (fall.active || !s.roam || s.busy || s.reduced || phase != Phase.REST || goal.kind == "corner" || goal.kind == "bottom" || rnd.nextFloat() > .45f) return false
     val sp = spotFor("nap", s); if (hypot(sp.x - x, sp.y - y) < 1f) return false; thenNap = true; go(sp, trip(sp.x, sp.y, s) * 1.3f, "nap"); return true }
   /** A tap that missed him. He looks, and sometimes goes to see. */
   fun tap(px: Float, py: Float, t: Double, s: Sense) { tapX = px; tapY = py; tapAt = t; glanceAt = t
@@ -200,13 +204,25 @@ class Roamer(private val rnd: Random = Random.Default, private val ledger: Ledge
 
   /** One step. now is in seconds; wallMs and day are for the daily limits. */
   fun step(t: Double, dt: Float, s: Sense, wallMs: Long, day: Int) { now = t; napNow = false; marks.removeAll { t - it.at > 4.5 }
-    // a question or card brings him to the one readable place, and he stays there
-    val mid = room.middle; val atMid = abs(x - mid.x) < .3f && abs(y - mid.y) < .3f
-    if (s.busy || !s.roam) { if (s.busy && act != null) { act = null; phase = Phase.REST }; if (s.busy) then = null
-      val heading = phase != Phase.REST && phase != Phase.ACT && goal.kind == "middle"
-      if (!atMid && !heading && (s.busy || phase == Phase.REST)) { act = null; then = null; thenNap = false
-        if (s.reduced) { fx = x; fy = y; tx = mid.x; ty = mid.y; goal = mid; t0 = now; phase = Phase.FADE; jumped = false } else go(mid, if (s.busy) 1.3f else trip(mid.x, mid.y, s), "home") }
-      if (s.busy) until = max(until, t + 20) }
+    val wasFalling = fall.active
+    if (fall.step(room, x, y, dt, s)) {
+      settleAt(Spot("fall", fall.x, fall.y))
+      show(s)
+      moving = moving || fall.moving
+      return
+    }
+    val mid = room.middle
+    if (s.busy) {
+      settleAt(mid)
+      show(s)
+      return
+    }
+    if (wasFalling) settleAt(if (s.roam) room.near(x, y) else mid)
+    if (!s.roam && (x != mid.x || y != mid.y) && phase == Phase.REST) {
+      then = null; thenNap = false
+      if (s.reduced) { fx = x; fy = y; tx = mid.x; ty = mid.y; goal = mid; t0 = now; phase = Phase.FADE; jumped = false }
+      else go(mid, trip(mid.x, mid.y, s), "home")
+    }
     if ((!s.idle || s.asleep) && phase == Phase.ACT) { act = null; phase = Phase.REST; until = t + 30 }
     when (phase) {
       Phase.REST -> if (t >= until && !s.asleep && !s.busy && s.idle) decide(s, wallMs, day)
@@ -218,6 +234,12 @@ class Roamer(private val rnd: Random = Random.Default, private val ledger: Ledge
       Phase.ACT -> { val a = act!!; if (t - t0 >= a.secs) { if (a == Glass.Act.DOZE) napNow = true; act = null; phase = Phase.REST; until = t + rest(s) } }
       Phase.FADE -> { val e = (t - t0).toFloat(); if (e >= .8f && !jumped) { jumped = true; x = tx; y = ty; side = goal.side }; if (e >= 1.6f) { phase = Phase.REST; until = t + rest(s); if (thenNap) { thenNap = false; napNow = true } } } }
     show(s) }
+
+  private fun settleAt(sp: Spot) {
+    x = sp.x; y = sp.y; goal = sp; side = 0
+    phase = Phase.REST; act = null; then = null; thenNap = false; follow = false
+    until = now + 20
+  }
 
   private fun show(s: Sense) { val t = now; lid = 0f; lift = 0f; shove = 0f; lean = 0f; alpha = 1f
     var lx = 0f; var ly = 0f

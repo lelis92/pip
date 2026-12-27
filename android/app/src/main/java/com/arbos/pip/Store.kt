@@ -36,12 +36,15 @@ object Store {
   fun fresh(id: String) = id !in seen
   fun saw(id: String) { seen.add(id); while (seen.size > 500) seen.remove(seen.first()); prefs.edit().putString("seen", seen.joinToString(" ")).apply() }
 
-  private val logFile get() = File(app.filesDir, "log.json")
+  /** Each way of thinking keeps its own chat: the agent's in log.json, as it always was, Just Pip's in own-log.json. */
+  val ownChat get() = BuildConfig.OWN_MIND && prefs.getString("mindWay", "agent") == "own"
+  private val logFile get() = File(app.filesDir, if (ownChat) "own-log.json" else "log.json")
+  fun dropOwnChat() { File(app.filesDir, "own-log.json").delete() }
   fun save(log: List<Msg>) { val a = JSONArray(); log.takeLast(400).forEach { m -> a.put(JSONObject().put("i", m.id).put("m", m.mine).put("t", m.text).put("a", m.at).putOpt("f", m.file).putOpt("n", m.name).putOpt("y", m.mime).putOpt("d", m.done).putOpt("e", m.mood).putOpt("w", m.print).put("l", m.secs).putOpt("c", m.card?.raw).putOpt("k", m.ticks?.let { JSONArray(it) })
       .putOpt("q", m.ask?.let { q -> JSONObject().put("r", q.ref).put("p", q.approval).put("m", q.many).put("o", JSONArray(q.options.map { JSONArray(listOf(it.label, it.value)) })) })) }
-    val t = File(app.filesDir, "log.tmp"); t.writeText(a.toString()); t.renameTo(logFile) }
+    val to = logFile; val t = File(app.filesDir, to.nameWithoutExtension + ".tmp"); t.writeText(a.toString()); t.renameTo(to) }
   fun load(): List<Msg> = runCatching { val a = JSONArray(logFile.readText()); List(a.length()) { a.getJSONObject(it) }.map { o -> fun s(k: String) = if (o.has(k)) o.getString(k) else null
     Msg(o.getString("i"), o.getBoolean("m"), o.getString("t"), o.getLong("a"), s("f"), s("n"), s("y"), o.optJSONObject("q")?.let { q -> val p = q.getJSONArray("o"); Ask(q.getString("r"), q.getBoolean("p"), List(p.length()) { i -> p.getJSONArray(i).run { Option(getString(0), getString(1)) } }, q.getBoolean("m")) }, s("d"), o.optJSONObject("c")?.let(::CardData), o.optJSONArray("k")?.let { a -> List(a.length()) { i -> a.getBoolean(i) } }, s("e"), s("w"), o.optInt("l")) } }.getOrDefault(emptyList())
   fun dir(n: String) = File(app.filesDir, n).apply { mkdirs() }
-  fun wipe() { device = null; seen.clear(); prefs.edit().remove("seen").remove("told").remove("name").apply(); logFile.delete(); Heart.wipe(); listOf("out", "in", "files").forEach { dir(it).deleteRecursively() } }
+  fun wipe() { device = null; seen.clear(); prefs.edit().remove("seen").remove("told").remove("name").apply(); File(app.filesDir, "log.json").delete(); Heart.wipe(); listOf("out", "in", "files").forEach { dir(it).deleteRecursively() } }
 }

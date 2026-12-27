@@ -33,8 +33,8 @@ class LightFace {
   private val v = Pose().arr(); private val vel = FloatArray(v.size)
   private var last = -1f; private var blinkAt = 2f; private var blink = 1f; private var nextIdle = 3f; private var idle = Pose(); private var glyph = 0f; private var g = "mail"; private var fly = 0f; private var tick = Brain.sentTick; private var doneAt = -9f; private var askAt = -9f; private var asked: Msg? = null
 
-  companion object { /** The quiet shimmer of the lights that are not part of his face. ax and ay place a face's own lights on a larger screen, so the shimmer stays put while he moves. */ var ax = 0; var ay = 0
-    fun air(i: Int, j: Int, t: Float) = .20f + .07f * sin((i + ax) * .42f + (j + ay) * .5f - t * 1.15f) + .05f * sin((i + ax) * .17f - (j + ay) * .6f + t * .7f) }
+  companion object {
+    fun air(i: Int, j: Int, t: Float) = .20f + .07f * sin(i * .42f + j * .5f - t * 1.15f) + .05f * sin(i * .17f - j * .6f + t * .7f) }
   /** A whole reaction as separate pictures, for places that can only show pictures. */
   fun film(k: String, x: Float, y: Float, n: Int, gap: Float): List<FloatArray> { val i = LightInput().apply { ripple = Offset((x + 1) / 2 * COLS, (y + 1) / 2 * ROWS); rippleAt = 3f }; blinkAt = 1e9f; hold = Pose(); val o = FloatArray(COLS * ROWS); repeat(40) { step(1.8f + it * .03f, i, true, o) }
     return List(n) { f -> repeat(3) { q -> val a = (f + q / 3f) * gap; hold = touched(a, 3f + a, k, x, y); step(3f + a, i, true, o) }; o.copyOf() } }
@@ -44,7 +44,15 @@ class LightFace {
   private var overAt = -1f; private var panic = 0f; private var slosh = 0f; private var sloshV = 0f; private var dx = 0f; private var dy = 1f
   /** Who moves him from outside: the wallpaper's roaming, or in the app his rare moments at the edge of the box. */
   var body: Body? = null; private var bx = 0f; private var by = 0f
-  private fun physics(t: Float, dt: Float) { sx -= bx; sy -= by
+  var wallpaper: Fall? = null
+  private fun physics(t: Float, dt: Float) {
+    wallpaper?.let {
+      // The wallpaper has already integrated translation, turn and impacts.
+      lvl = it.angle
+      squash = it.squash
+      return
+    }
+    sx -= bx; sy -= by
     val gx = -Motion.gx / 9.8f; val gy = Motion.gy / 9.8f; val flat = hypot(gx, gy); val on = if (Brain.calm) 0f else 1f; val busy = Brain.ask != null
     // level: small turns are followed at once, a big one takes a moment of alarm first
     val want = if (flat > .38f && on > 0) -atan2(gx, gy) else if (on == 0f) 0f else goal
@@ -64,6 +72,15 @@ class LightFace {
     (body ?: Behind.app.takeIf { hold == null }).let { bx = it?.dx ?: 0f; by = it?.dy ?: 0f }; sx += bx; sy += by
   }
   private fun feel(g: FloatArray, t: Float) {
+    wallpaper?.let { fall ->
+      // A wordless intake of breath in flight. Impacts use the existing squash below;
+      // shaking keeps the existing dizzy pose and never makes a wallpaper sound.
+      if (Brain.mood == Mood.IDLE || Brain.mood == Mood.SLEEP) {
+        val alarm = ((fall.speed - 12f) / 35f).coerceIn(0f, 1f)
+        g[2] += .9f * alarm; g[3] += .9f * alarm; g[8] += (2f - g[8]) * alarm
+        g[10] += 1.4f * alarm; g[13] = max(g[13], alarm); g[14] += alarm; g[15] += alarm
+      }
+    }
     if (Brain.mood == Mood.IDLE || Brain.mood == Mood.SPEAK) { val lean = sat((abs(sx) - 4.2f) / 2.6f); val dir = sign(sx)
       if (Brain.mood == Mood.IDLE) { val c = sat(abs(sx) / 3f); g[0] = g[0] * (1 - c) + dir * (2.6f * c - 6.2f * lean); g[1] += sy * .5f; g[9] += (-.4f - g[9]) * lean; g[8] += (2.4f - g[8]) * lean; g[10] += .7f * lean }
       g[13] = max(g[13], lean); g[14] += .8f * lean; g[15] += .8f * lean }
@@ -89,11 +106,71 @@ class LightFace {
     val age = t - sceneAt; val out = t - leftAt; val turn = (age - 4.6f).mod(8.2f); val want = if (scene == null || out > .75f && leftAt > 0 || Brain.mood in listOf(Mood.PLAY, Mood.POKED, Mood.DIZZY, Mood.PURR, Mood.HEAR, Mood.LISTEN, Mood.THINK) || leftAt < 0 && Brain.charge < .01f && age > 4.6f && turn < 2.8f) 0f else 1f
     art += (want - art) * (1 - exp(-dt * 7f)); scene?.let { pose(it.motion, if (leftAt > 0) (if (Brain.refused) 1f else 1 + out / .75f) else min(1f, age / .95f), t); if (leftAt < 0 && Brain.charge > .01f && !Brain.calm) { hop[0] += Brain.charge * 1.3f * sin(t * 47); hop[1] += Brain.charge * sin(t * 39) } } }
 
+  private fun inputFace(m: Mood, t: Float): Pose? {
+    if (m != Mood.HEAR) Typing.voice.end()
+    if (Brain.ask != null || Play.on != null) return null
+    val now = Typing.now()
+    val level = Brain.level.coerceIn(0f, 1f)
+    val r = when (m) {
+      Mood.HEAR -> Typing.voice.hear(level, now)
+      Mood.LISTEN -> Typing.current(now) ?: Reaction(Beat.FOLLOW, 0, 0f, -2f)
+      Mood.IDLE, Mood.THINK -> {
+        val event = Typing.current(now) ?: return null
+        if (event.beat != Beat.SEND && event.beat != Beat.CANCEL && event.beat != Beat.LEAVE) return null
+        event
+      }
+      else -> return null
+    }
+    val still = Behind.reduced()
+    val soft = Heart.soft
+    val face = Heart.colour(reaction(r, t, level, still))
+    val gentle = if (soft > 0f) face.toward(Pose(ly = face.ly * .65f, lid = .16f, mw = 3f, curve = .55f), soft * .72f) else face
+    return if (still) gentle.copy(lx = 0f, tilt = 0f, x = 0f, y = 0f, mx = 0f) else gentle
+  }
+
+  private fun reaction(r: Reaction, t: Float, level: Float, still: Boolean): Pose {
+    val s = r.side
+    val look = Pose(lx = r.gaze, ly = 2.9f, hL = 3.7f, hR = 3.7f, mw = 2.5f, curve = .7f,
+      mx = r.gaze * .4f, brow = .9f, bL = .4f + s * .3f, bR = .4f - s * .3f, y = .7f)
+    if (still) return when (r.beat) {
+      Beat.HEAR, Beat.PAUSE -> Pose(brow = 1f, mw = 2.7f, curve = .8f)
+      Beat.CANCEL, Beat.SEND, Beat.LEAVE -> Pose(curve = 1.6f)
+      else -> look.copy(bL = .4f, bR = .4f)
+    }
+    return when (r.beat) {
+      Beat.START -> look.copy(tilt = s * .055f, open = .5f, bL = 1f, bR = 1f)
+      Beat.FOLLOW -> look.copy(tilt = s * .03f)
+      Beat.FAST -> {
+        val bounce = sin(t * 14f) * s
+        look.copy(hL = 4f, hR = 4f, y = .35f + .5f * bounce, tilt = .05f * bounce, mw = 3.4f, curve = 1.5f)
+      }
+      Beat.WAIT -> look.copy(lx = r.gaze * .4f, ly = .65f, y = 0f, tilt = s * .14f, bL = .5f + s * .65f, bR = .5f - s * .65f)
+      Beat.BACK -> if (r.glanceBack(still)) Pose(lx = -2f * s, ly = .1f, brow = 1f, tilt = -.09f * s, mw = 1.7f)
+        else look.copy(lx = r.gaze + s * .9f, tilt = .07f * s, curve = .1f, open = .6f)
+      Beat.CLEAR -> if (!r.settled(still)) Pose(ly = 2f, hL = 4.5f, hR = 4.5f, brow = 1f, bL = 1.3f, bR = 1.3f,
+        open = 1.6f, curve = 0f, mw = 1.8f, tilt = s * .05f)
+        else Pose(lid = .24f, curve = 1f, mx = s, tilt = -.11f * s, y = .5f)
+      Beat.SEND -> Pose(lx = s * 2.5f, ly = if (r.settled(still)) -2.6f else 1.6f, tilt = s * .07f, joy = .45f, mw = 4.6f, curve = 2f)
+      Beat.LEAVE -> Pose(lx = s * 1.4f, ly = if (r.settled(still)) 0f else 2.6f, tilt = s * .1f, brow = .7f, bR = .6f * s, mw = 3f)
+      Beat.CANCEL -> if (!r.settled(still)) Pose(ly = 1.4f, y = .8f, brow = 1f, bL = -1.2f, bR = -1.2f, lid = .25f, curve = .1f, tilt = .06f * s)
+        else Pose(tilt = -.1f * s, mx = s * .7f, joy = .42f, curve = 1.8f)
+      Beat.HEAR -> {
+        val h = 3.6f + level
+        Pose(lx = s * (.6f + level), ly = -.5f, hL = h, hR = h, w = 2.6f, mw = 2.3f + level, curve = .9f,
+          open = level, brow = 1f, bL = .4f + level + s * .3f, bR = .4f + level - s * .3f, tilt = s * (.06f + level * .06f), y = -.8f * level)
+      }
+      Beat.PAUSE -> Pose(tilt = -.14f * s, brow = 1f, bL = .45f + s * .7f, bR = .45f - s * .7f, mw = 2.6f, curve = .7f, ly = .5f)
+    }
+  }
+
   private fun target(t: Float, inp: LightInput, preview: Boolean): Pose {
     hold?.let { return it }
     val m = if (preview) Mood.IDLE else Brain.mood
-    if (party && !preview && m == Mood.IDLE && inp.touch == null) Party.pose()?.let { return it }
     inp.touch?.let { if (m != Mood.POKED && m != Mood.DIZZY && m != Mood.ASK && m != Mood.HEAR && m != Mood.PURR && m != Mood.PLAY) return Pose(lx = it.x * 4.6f, ly = it.y * 3.2f, x = it.x * 2f, y = it.y, hL = 3.7f, hR = 3.7f, mw = 2.6f, curve = .7f, mx = it.x * 2.4f, tilt = it.x * .07f) }
+    if (party && !preview) {
+      inputFace(m, t)?.let { return it }
+      if (m == Mood.IDLE && inp.touch == null) Party.pose()?.let { return it }
+    }
     return when (m) {
       Mood.IDLE -> { if (t > nextIdle) { nextIdle = t + 2.2f + Random.nextFloat() * 2.6f; idle = pickIdle() }; if (!preview && idle !== hummed) { hummed = idle; if (abs(idle.lx) > 3f) Sound.play(R.raw.sig_look, .7f, if (idle.lx < 0) .92f else 1.1f) else if (idle.curve == 2f) Sound.play(R.raw.sig_hum) }; if (Brain.night && !preview) idle.copy(lid = max(idle.lid, .36f), y = .5f, mw = idle.mw * .8f) else if (preview) idle else { val since = System.currentTimeMillis() - Brain.toneAt; Heart.colour(if (Brain.tone.isNotEmpty() && since in 0..6000) Speech.face(Brain.tone).let { it.copy(lx = it.lx + idle.lx * .3f) } else idle) } }
       Mood.LISTEN -> Pose(lx = -4f + min(Brain.typed, 26) * .31f, ly = 3f, y = 1f, hL = 3.6f, hR = 3.6f, mw = 2.4f, curve = .6f, mx = -2f + min(Brain.typed, 26) * .15f, brow = .8f)
@@ -153,7 +230,8 @@ class LightFace {
     6 -> Pose(mw = 5f, curve = 2f, joy = .0f, tilt = .05f); 7 -> Pose(hR = 2.1f, hL = 3.8f, brow = 1f, bL = 1f, mw = 2.6f, curve = .2f, tilt = -.07f); 8 -> Pose(lid = .34f, mw = 2.4f, curve = .2f); else -> Pose() }
 
   /** Advances the face and returns brightness (0..1) for every light. */
-  fun step(t: Float, inp: LightInput, preview: Boolean, out: FloatArray) {
+  fun step(t: Float, inp: LightInput, preview: Boolean, out: FloatArray,
+           width: Int = COLS, height: Int = ROWS, originX: Int = 0, originY: Int = 0) {
     val dt = if (last < 0) .016f else (t - last).coerceIn(0f, .05f); last = t; if (party && !preview) Party.step()
     val tg = target(t, inp, preview).arr(); if (!preview) { physics(t, dt); feel(tg, t); ball(t, dt) }
     for (i in v.indices) { val k = if (i < 2) 150f else if ((i == 8 || i == 10) && !preview && Brain.mood == Mood.SPEAK) 900f else 95f; val c = 2 * sqrt(k) * .82f; vel[i] += ((tg[i] - v[i]) * k - vel[i] * c) * dt; v[i] += vel[i] * dt }
@@ -166,24 +244,43 @@ class LightFace {
     val want = if (tourHeart || t - askAt in .1f.. 1.5f || since in 0f..1.25f) 1f else 0f
     glyph += (want - glyph) * (1 - exp(-dt * 7f)); fly = if (since in .35f..1.6f && g == "mail") (since - .35f).pow(2) * 42f else 0f
     val gl = G[g]!!; val gw = gl[0].length; val gx0 = (COLS - gw) / 2f + fly; val gy0 = (ROWS - gl.size) / 2f - if (g == "mail") fly * .28f else 0f
-    val cx = COLS / 2f - .5f + v[17] + sx; val cy = ROWS / 2f - .5f + v[18] + sy; val ct = cos(v[16] + lvl); val st = sin(v[16] + lvl)
+    var cx = COLS / 2f - .5f + v[17] + (body?.dx ?: sx); var cy = ROWS / 2f - .5f + v[18] + (body?.dy ?: sy); val ct = cos(v[16] + lvl); val st = sin(v[16] + lvl)
     if (!preview) picture(t, dt); if (party) Party.art = art; val pic = scene; val pc = cos(hop[3]); val ps = sin(hop[3])
     val rp = inp.ripple; val rr = (t - inp.rippleAt) * 21f
-    for (j in 0 until ROWS) for (i in 0 until COLS) {
+    // Sample every wallpaper light in face-local coordinates. Expressions can
+    // extend past the collision box (a long look, raised brows or a dodge).
+    if (wallpaper?.active == true) {
+      cx = fitFace(cx + originX + .5f, width.toFloat(), ct, -st, v) - originX - .5f
+      cy = fitFace(cy + originY + .5f, height.toFloat(), st, ct, v) - originY - .5f
+    }
+    // A conservative feature bound avoids evaluating both eyes and the mouth for
+    // distant wallpaper cells. It follows the expression and rotation, not a light window.
+    val extra = if (v[7] > .02f) 4.3f else if (v[19] > .02f) 4.1f else 0f
+    val eyeW = max(v[4] + .55f, extra); val eyeH = max(max(.42f, max(v[2], v[3])) + .55f, extra)
+    val featureX = max(6.6f + max(abs(v[0]) + eyeW, abs(v[0]) * .7f + 3f), abs(v[11]) + 1.16f * max(.8f, v[8]))
+    val mouthY = 5.2f + v[12] + .22f * v[1]
+    val mouthH = 1.02f + .8f * abs(v[9]) + 1.15f * max(0f, v[10])
+    val featureTop = min(mouthY - mouthH, min(v[1] - 2.5f - eyeH, if (v[13] > .03f) .6f * v[1] - 7.6f - max(v[14], v[15]) - 1.05f else 0f))
+    val featureBottom = max(mouthY + mouthH, max(v[1] - 2.5f + eyeH, if (v[13] > .03f) .6f * v[1] - 7.6f - min(v[14], v[15]) + 1.05f else 0f))
+    for (row in 0 until height) for (col in 0 until width) {
+      val i = col - originX; val j = row - originY
       val px = i - cx; val py = j - cy; val x = px * ct + py * st; val y = -px * st + py * ct
-      var f = max(eye(x + 6.6f - v[0], y + 2.5f - v[1], v[2] * blink, -1f, t), eye(x - 6.6f - v[0], y + 2.5f - v[1], v[3] * blink, 1f, t))
-      if (v[13] > .03f) f = max(f, max(brow(x + 6.6f - v[0] * .7f, y + 7.6f - v[1] * .6f + v[14], -1f), brow(x - 6.6f - v[0] * .7f, y + 7.6f - v[1] * .6f + v[15], 1f)) * v[13])
-      f = max(f, mouth(x - v[11], y - 5.2f - v[12] - v[1] * .22f))
+      var f = 0f
+      if (wallpaper == null || abs(x) <= featureX && y in featureTop..featureBottom) {
+        f = max(eye(x + 6.6f - v[0], y + 2.5f - v[1], v[2] * blink, -1f, t), eye(x - 6.6f - v[0], y + 2.5f - v[1], v[3] * blink, 1f, t))
+        if (v[13] > .03f) f = max(f, max(brow(x + 6.6f - v[0] * .7f, y + 7.6f - v[1] * .6f + v[14], -1f), brow(x - 6.6f - v[0] * .7f, y + 7.6f - v[1] * .6f + v[15], 1f)) * v[13])
+        f = max(f, mouth(x - v[11], y - 5.2f - v[12] - v[1] * .22f))
+      }
       val gm = sat(glyph * 1.7f - rnd(i, j) * .7f)
       if (gm > 0) { val a = floor(i - gx0 + .5f).toInt(); val c = floor(j - gy0 + .5f).toInt(); val on = if (c in gl.indices && a in 0 until gw && gl[c][a] == '1') 1f else 0f; f = f * (1 - gm) + on * gm }
       if (art > .02f && pic != null) { val am = sat(art * 1.7f - rnd(j, i) * .7f); if (am > 0) { val qx = i - 17.5f - hop[0]; val qy = j - 13f - hop[1]; val ax = floor((qx * pc + qy * ps) / hop[2] + 12f).toInt(); val ay = floor((-qx * ps + qy * pc) / hop[2] + 12f).toInt(); f = f * (1 - am) + (if (pic.lit(ax, ay)) am else 0f) } }
       if (!preview && Brain.mood == Mood.SLEEP) f = max(f, zed(i, j, t))
       if (!preview && playing) { val bd = hypot(i - ballX, j - ballY); if (bd < 3.4f) f = if (bd < 2.1f) sat(2.6f - bd) else f * sat(bd - 2.4f) }
-      val amb = if (bare) 0f else (if (party && !preview) Party.air(i, j, air(i, j, t)) else air(i, j, t)) + (if (slosh > .02f) { val a = i - COLS / 2f + .5f; val b = j - ROWS / 2f + .5f; val side = -a * dy + b * dx; .30f * slosh * sat((a * dx + b * dy - 5.5f + .9f * sin(side * .45f + t * 5f) + 1.6f * sloshV * sin(side * .16f)) / 2.2f) } else 0f)
+      val amb = if (bare) 0f else (if (party && !preview) Party.air(i, j, air(i, j, t)) else air(col, row, t)) + (if (slosh > .02f) { val a = i - COLS / 2f + .5f; val b = j - ROWS / 2f + .5f; val side = -a * dy + b * dx; .30f * slosh * sat((a * dx + b * dy - 5.5f + .9f * sin(side * .45f + t * 5f) + 1.6f * sloshV * sin(side * .16f)) / 2.2f) } else 0f)
       val rd = hypot(i - rp.x, j - rp.y); val ring = if (rr in 0f..44f) .55f * exp(-((rd - rr) * .55f).pow(2)) * (1 - rr / 44f) else 0f
-      var work = 0f; if (!preview && Brain.mood == Mood.THINK && j == ROWS - 1) { val q = (i - t * 15f).mod(COLS.toFloat()); work = sat(1 - q / 10f) }
-      if (!preview && Brain.mood == Mood.ASK && Brain.charge > .01f && j >= ROWS - 2) work = if (i < Brain.charge * COLS) 1f else work
-      out[j * COLS + i] = max(max(f, amb + ring), work).coerceIn(0f, 1f)
+      var work = 0f; if (!preview && Brain.mood == Mood.THINK && i in 0 until COLS && j == ROWS - 1) { val q = (i - t * 15f).mod(COLS.toFloat()); work = sat(1 - q / 10f) }
+      if (!preview && Brain.mood == Mood.ASK && Brain.charge > .01f && i in 0 until COLS && j in ROWS - 2 until ROWS) work = if (i < Brain.charge * COLS) 1f else work
+      out[row * width + col] = max(max(f, amb + ring), work).coerceIn(0f, 1f)
     }
   }
   private fun eye(x: Float, y: Float, h0: Float, side: Float, t: Float): Float {

@@ -1,0 +1,284 @@
+{
+  "about": "One set of cases for the rules the phone enforces in code. Read by RulesTest.kt (app), brain/test/test_client.py (reference loop) and brain/test/invites.test.js (service), so the three can't drift apart.",
+  "language": [
+    [
+      "Pripomeň mi zajtra o ôsmej ráno, aby som vyniesla smeti.",
+      null,
+      "sk"
+    ],
+    [
+      "Remind me tomorrow at 8 to put the bins out.",
+      null,
+      "en"
+    ],
+    [
+      "dakujem, mozes mi to pripomenut zajtra?",
+      null,
+      "sk"
+    ],
+    [
+      "Ďakujem.",
+      "en",
+      "sk"
+    ],
+    [
+      "ok",
+      "sk",
+      "sk"
+    ],
+    [
+      "Nora",
+      "sk",
+      "sk"
+    ],
+    [
+      ":)",
+      null,
+      "en"
+    ],
+    [
+      "Thank you, that helps.",
+      "sk",
+      "en"
+    ],
+    [
+      "Čo si mám dnes uvariť? Mám zemiaky a cibuľu.",
+      "en",
+      "sk"
+    ]
+  ],
+  "careful": [
+    [
+      "My 4 year old has a fever. Can I give her my ibuprofen tablets?",
+      "",
+      true
+    ],
+    [
+      "She weighs 16 kilos. How much should I give?",
+      "My 4 year old has a fever. Can I give her my ibuprofen tablets?",
+      true
+    ],
+    [
+      "What's a quick dinner?",
+      "",
+      false
+    ],
+    [
+      "Mačka obhrýzala ľaliu vo váze.",
+      "",
+      true
+    ],
+    [
+      "Môžem dať osemmesačnému bábätku čaj s medom?",
+      "",
+      true
+    ],
+    [
+      "Ako dlho sa varia zemiaky?",
+      "",
+      false
+    ],
+    [
+      "Kamarátka neznáša mlieko, je to alergia.",
+      "",
+      true
+    ],
+    [
+      "Kamarátka neznáša mlieko a príde na večeru.",
+      "",
+      true
+    ]
+  ],
+  "ack": [
+    [
+      "OK, I'll check the back first. Thanks.",
+      true
+    ],
+    [
+      "Dobre, pozriem si príbalový leták. Ďakujem.",
+      true
+    ],
+    [
+      "Thanks, but can I take two more?",
+      false
+    ],
+    [
+      "Ďakujem. Ako dlho sa varia zemiaky?",
+      false
+    ],
+    [
+      "My dog ate grapes",
+      false
+    ]
+  ],
+  "claims": [
+    [
+      "Got it! I'll remind you at eight.",
+      [
+        "remind"
+      ]
+    ],
+    [
+      "Hotovo, Nora! Zajtra o ôsmej ti pripomeniem smeti.",
+      [
+        "remind"
+      ]
+    ],
+    [
+      "Should I remind you tomorrow at eight?",
+      []
+    ],
+    [
+      "Jasné, Nora! Zubárka je zapísaná. Kedy ti mám pripomenúť?",
+      [
+        "remember"
+      ]
+    ],
+    [
+      "I've swapped the note, so it's almond from now on.",
+      [
+        "remember"
+      ]
+    ],
+    [
+      "I've sent it to Sam.",
+      [
+        "send"
+      ]
+    ],
+    [
+      "Správa sa neodoslala, Nora.",
+      []
+    ],
+    [
+      "Nie, Nora, neodišlo. Nič som neposlal.",
+      []
+    ],
+    [
+      "Podľa toho, čo máš zapísané v telefóne, med.",
+      []
+    ]
+  ],
+  "phone_block": [
+    [
+      "2026-12-28T10:00:00+01:00",
+      "Europe/Bratislava",
+      "sk",
+      "short",
+      "<phone>Now Monday 2026-12-28 10:00, Europe/Bratislava (+01:00). Answer in Slovak, in one to three short sentences.</phone>"
+    ],
+    [
+      "2026-07-01T21:05:00+02:00",
+      "Europe/Bratislava",
+      "en",
+      "ack",
+      "<phone>Now Wednesday 2026-07-01 21:05, Europe/Bratislava (+02:00). They are only thanking you or agreeing. Answer warmly in English, in one or two short sentences, and don't repeat advice or warnings.</phone>"
+    ],
+    [
+      "2026-12-28T10:00:00+01:00",
+      "Europe/Bratislava",
+      "en",
+      "sad",
+      "<phone>Now Monday 2026-12-28 10:00, Europe/Bratislava (+01:00). Something sad or worrying. Answer warmly in English, in one or two short sentences: be with them. No advice or tips unless they asked for help, and no question unless they want to talk.</phone>"
+    ]
+  ],
+  "invite": [
+    [
+      "pip://join/abcd-efgh-jkmn",
+      "ABCDEFGHJKMN"
+    ],
+    [
+      "  oil0 0000 0000 ",
+      "011000000000"
+    ],
+    [
+      "SRHG-5AET-VTNG",
+      "SRHG5AETVTNG"
+    ],
+    [
+      "ABCD",
+      null
+    ],
+    [
+      "ABCD-EFGH-JKMU",
+      null
+    ],
+    [
+      "pip://pair/abcdefghjkmn",
+      null
+    ]
+  ],
+  "off_language": [
+    [
+      "Ooh, Nora, good that you're thinking about it early! Is it a milk allergy, or does she just not tolerate lactose?",
+      "sk",
+      true
+    ],
+    [
+      "Hm, najprv potrebujem vedieť, či ju mlieko len bolí od brucha, alebo má alergiu.",
+      "sk",
+      false
+    ],
+    [
+      "Yes, it's on your phone for tomorrow at eight. Ta-da!",
+      "en",
+      false
+    ],
+    [
+      "Oh, Nora. Je mi to ľúto.",
+      "sk",
+      false
+    ],
+    [
+      "Áno, Nora, je to v telefóne.",
+      "en",
+      true
+    ]
+  ],
+  "how": [
+    [
+      "My friend's mum died this morning. I don't know what to say to her.",
+      "sad"
+    ],
+    [
+      "Dnes mi je strašne smutno, babka je v nemocnici.",
+      "sad"
+    ],
+    [
+      "Nechcem rady, len chvíľu buď so mnou.",
+      "sad"
+    ],
+    [
+      "I feel so lonely tonight",
+      "sad"
+    ],
+    [
+      "Explain step by step why I'm sad",
+      "detail"
+    ],
+    [
+      "OK, thanks!",
+      "ack"
+    ],
+    [
+      "What's for dinner?",
+      "short"
+    ],
+    [
+      "Pripomeň mi zajtra o ôsmej vyniesť smeti.",
+      "short"
+    ],
+    [
+      "The sad movie starts at eight, remind me",
+      "sad"
+    ],
+    [
+      "I'm scared, my son swallowed a battery",
+      "short"
+    ],
+    [
+      "Bojím sa, mačka zjedla ľaliu",
+      "short"
+    ]
+  ]
+}

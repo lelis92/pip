@@ -37,6 +37,8 @@ object Bells {
   /** After a restart, an update or a changed clock. Anything that came due meanwhile is told right away, quietly. */
   fun plan() { load(); all.forEach(::arm) }          // one that is already due goes off at once
   /** The agent hears what really stands on the phone, not what it hopes. */
+  /** After Just Pip, the agent hears again what stands on the phone. */
+  fun sync() = tell()
   private fun tell() { Widget.refresh(); if (Store.device != null) Link.send(JSONObject().put("k", "alarms").put("items", JSONArray(all.map { it.json() }))) }
   fun due(id: String) { val b = all.firstOrNull { it.id == id } ?: return; val now = System.currentTimeMillis(); val late = now - b.at > 15 * 60_000; if (b.at > now + 5000) return arm(b)
     val n = b.next(now); keep(all.filter { it.id != id } + listOfNotNull(n)); n?.let(::arm); val words = if (late) "This one is late, your phone was off at ${b.whenWords().substringAfter(", ")}. ${b.text}" else b.text

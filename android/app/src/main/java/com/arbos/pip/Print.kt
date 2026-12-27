@@ -37,7 +37,11 @@ private fun DrawScope.bar(c: Color, x: Float, mid: Float, l: Float, u: Float, ro
 /** While he listens: big pixels spread from the microphone over the place where you would type, and the voice runs across them.
  *  open goes from 0 to 1 and back. The ground reaches past its own box to the edges of the screen. */
 @Composable fun Listening(open: () -> Float, on: Boolean, s: Skin, m: Modifier) { val now = frames(true); val calm = Brain.calm
-  Box(m.then(if (on) Modifier.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } } else Modifier)) {
+  androidx.activity.compose.BackHandler(enabled = on) { Voice.cancel() }
+  Box(m) {
+    // A sibling shield, not an ancestor: a parent consuming movement cancels its children's clicks.
+    // The topmost button owns its whole gesture; blank space hits this shield, never the composer below.
+    if (on) Box(Modifier.matchParentSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
     Canvas(Modifier.fillMaxSize()) { val k = open(); if (k <= 0f) return@Canvas; val t = now(); val edge = 22.dp.toPx(); val below = 90.dp.toPx(); val w = size.width + edge * 2; val u = w / ceil(w / 24.dp.toPx()); val rows = ceil((size.height + below) / u).toInt()
       val from = Offset(size.width - 12.dp.toPx(), size.height - 27.dp.toPx()); val far = hypot(from.x + edge, size.height)
       for (j in 0 until rows) for (i in 0 until (w / u).roundToInt()) { val cx = -edge + (i + .5f) * u; val cy = (j + .5f) * u; val d = hypot(cx - from.x, cy - from.y) / far; val n = sin(i * 12.9898f + j * 78.233f) * 43758.547f
@@ -49,10 +53,10 @@ private fun DrawScope.bar(c: Color, x: Float, mid: Float, l: Float, u: Float, ro
       // the newest bar stands at the right and still moves with the voice; the others drift away to the left
       bar(c, size.width - b, mid, Brain.level, b, high)
       for (q in 0 until cols) { val x = size.width - b - (q + go) * step; if (x < 0) break; val l = tr.getOrNull(tr.size - 1 - q) ?: 0f; bar(s.paper.copy(alpha = a * min(1f, x / (step * 5) + .15f)), x, mid, l, b, high) } }
-    if (on) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(54.dp).graphicsLayer { alpha = ((open() - .55f) / .45f).coerceIn(0f, 1f) }, verticalAlignment = Alignment.CenterVertically) {
+    if (on) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.systemGestures.only(WindowInsetsSides.Horizontal)).padding(horizontal = 8.dp).height(54.dp).graphicsLayer { alpha = ((open() - .55f) / .45f).coerceIn(0f, 1f) }, verticalAlignment = Alignment.CenterVertically) {
       val secs by produceState(0) { while (true) { value = Voice.secs; delay(200) } }
       if (Voice.holding) { BasicText("Let go to send", Modifier.weight(1f), s.t(18, 700, s.paper)); BasicText(clock(secs), style = s.t(18, 700, s.paper)) }
-      else { Glyph(CROSS, "Throw it away", s.paper, Modifier.offset(x = (-16).dp).size(54.dp)) { Voice.cancel() }; BasicText(clock(secs), Modifier.weight(1f), s.t(18, 700, s.paper)); Glyph(UP, "Send", s.ink, Modifier.background(s.paper, RoundedCornerShape(8.dp)).size(64.dp, 54.dp)) { Voice.end() } } } } }
+      else { Glyph(CROSS, "Throw it away", s.paper, Modifier.size(54.dp)) { Voice.cancel() }; BasicText(clock(secs), Modifier.weight(1f), s.t(18, 700, s.paper)); Glyph(UP, "Send", s.ink, Modifier.background(s.paper, RoundedCornerShape(8.dp)).size(64.dp, 54.dp)) { Voice.end() } } } } }
 
 /** Something said aloud, as it stays in the chat: the shape of the voice, and under it the words. */
 @Composable fun Spoken(m: Msg, s: Skin, big: Boolean = false) { val on = Voice.playing == m.id; val wait = m.text.isEmpty() && Brain.mood == Mood.THINK && Brain.log.lastOrNull { it.mine }?.id == m.id; val now = frames(on || wait && !Brain.calm); val b = buzz(); val shape = m.print ?: "0".repeat(36)
