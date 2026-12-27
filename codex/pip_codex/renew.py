@@ -102,7 +102,7 @@ def check_source(st: dict, into: Path) -> None:
         if signed.digest_git(repo, st["commit"]) != st["files"]:
             raise signed.Refused("the fetched files are not the signed ones")
     finally:
-        shutil.rmtree(repo, ignore_errors=True)
+        signed.discard(repo)
 
 
 async def _run(*cmd: str, env: dict | None = None, timeout: float = 300) -> tuple[int, str]:
@@ -149,7 +149,7 @@ async def fetch(st: dict, data: Path) -> list[str]:
     kind, uv = way(), shutil.which("uv") or "uv"
     if not kind:
         return []
-    work = Path(data) / "update"; shutil.rmtree(work, ignore_errors=True)  # all an interrupted try leaves behind
+    work = Path(data) / "update"; signed.discard(work)  # all an interrupted try leaves behind
     try:
         work.mkdir(parents=True, exist_ok=True)
         await asyncio.to_thread(check_source, st, work)                      # 1. the source, before any build
@@ -189,7 +189,7 @@ async def fetch(st: dict, data: Path) -> list[str]:
     except OSError as e:
         return refused(data, f"there was no room to fetch it ({e.strerror or type(e).__name__})", st["version"])
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        signed.discard(work)
     note(data, refused="", offered=st["version"], version=st["version"], commit=st["commit"])
     log.info("updated to %s (%s)", st["version"], st["commit"][:12])
     return cmd
@@ -232,7 +232,7 @@ def install(relay: str, data: Path) -> tuple[Path | None, str]:
     except (signed.Refused, OSError) as e:
         return None, f"the signed version did not check out: {e}"
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        signed.discard(work)
     try:
         p = subprocess.run([uv, "tool", "install", "--force", "--reinstall-package", "pip-codex", spec(st["commit"]) if st else SOURCE], capture_output=True, text=True, timeout=600, creationflags=compat.NO_WINDOW)
     except (OSError, subprocess.TimeoutExpired) as e:

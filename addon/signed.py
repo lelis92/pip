@@ -3,7 +3,7 @@ naming it: which half, its version, the exact commit, a digest of its files, whe
 Someone who can push to a mirror, a change merged by mistake, a relay that lies or replays an old statement: none
 of them has the key, so none of them can make a computer install anything. Shared with the Codex bridge
 (codex/sync.sh copies it there); change it here."""
-import base64, binascii, hashlib, json, os, re, subprocess, tempfile, urllib.request
+import base64, binascii, hashlib, json, os, re, shutil, stat, subprocess, tempfile, urllib.request
 from pathlib import Path
 
 # The maintainer's public keys (Ed25519, raw 32 bytes, base64). Two slots: the key in use and its spare, kept
@@ -146,6 +146,18 @@ def digest_git(repo: Path, commit: str, under: str = "") -> str:
         nl = out.index(b"\n", i); size = int(out[i:nl].split()[2]); body = out[nl + 1: nl + 1 + size]; i = nl + 2 + size
         items.append((path, hashlib.sha256(body).hexdigest()))
     return _sum(items)
+
+
+def discard(folder: Path) -> None:
+    """Remove a temporary folder. git marks its objects read-only, and Windows refuses to delete those until told otherwise."""
+    if os.name == "nt":
+        for dirpath, _, files in os.walk(folder):
+            for f in files:
+                try:
+                    os.chmod(os.path.join(dirpath, f), stat.S_IREAD | stat.S_IWRITE)
+                except OSError:
+                    pass
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 def fetch(url: str, commit: str, into: Path) -> Path:
