@@ -256,7 +256,7 @@ def served(out: Path, relay: str) -> None:
     for name in ("halves.json", *(p.lstrip("/") for p in signed.PATH.values())):
         local = (out.parent / name).read_bytes()
         try:
-            with urllib.request.urlopen(urllib.request.Request(f"{relay.rstrip('/')}/{name}?{os.getpid()}", headers={"cache-control": "no-cache"}), timeout=20) as r:
+            with urllib.request.urlopen(urllib.request.Request(f"{relay.rstrip('/')}/{name}?{os.getpid()}", headers={"cache-control": "no-cache", "user-agent": "pip-signed/1"}), timeout=20) as r:
                 there = r.read()
         except OSError:
             fail(f"the relay does not serve {name} yet")
