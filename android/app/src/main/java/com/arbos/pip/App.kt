@@ -368,6 +368,7 @@ private fun updateAction() = when (Update.stage) { Update.Stage.ALLOW -> "Open t
   else Toggle("Follow my phone", Colours.follow, s, if (Colours.choosingDay) "Black while your phone is dark. Your colour when it's light." else "Black when your phone is dark.") { Colours.followPhone(it) }
   Section()
   Toggle("Sounds", Brain.sounds, s) { Brain.sounds = it }; Toggle("Music", Brain.music, s) { Brain.music = it }; Toggle("Vibration", Brain.haptics, s) { Brain.haptics = it }
+  var auto by remember { mutableStateOf(Voice.byItself) }; Toggle("Send voice messages", auto, s, if (auto) "I send when you've been quiet a moment." else "I listen until you press send.", a = "Auto", z = "I press") { Voice.byItself = it; auto = it }
   Toggle("Movement", !Brain.calm, s, a = "Full", z = "Less") { Brain.calm = !it }
   Toggle("Dance to music", Party.wanted, s, if (Party.wanted) "When music plays on this phone." else null, Info("Dancing", listOf("When music plays on this phone, I have a little dance in my lights.", "Not for podcasts, videos or calls.", "To see music from other apps, I need notification access."))) { Party.wanted = it }; Party.Note(s) }
 /** Pip outside the app: a small me on the home screen, and the whole of me as the background. */

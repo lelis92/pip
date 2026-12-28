@@ -38,6 +38,7 @@ private fun DrawScope.bar(c: Color, x: Float, mid: Float, l: Float, u: Float, ro
  *  open goes from 0 to 1 and back. The ground reaches past its own box to the edges of the screen. */
 @Composable fun Listening(open: () -> Float, on: Boolean, s: Skin, m: Modifier) { val now = frames(true); val calm = Brain.calm
   androidx.activity.compose.BackHandler(enabled = on) { Voice.cancel() }
+  val view = androidx.compose.ui.platform.LocalView.current; DisposableEffect(on) { view.keepScreenOn = on; onDispose { view.keepScreenOn = false } }
   Box(m) {
     // A sibling shield, not an ancestor: a parent consuming movement cancels its children's clicks.
     // The topmost button owns its whole gesture; blank space hits this shield, never the composer below.
@@ -56,7 +57,12 @@ private fun DrawScope.bar(c: Color, x: Float, mid: Float, l: Float, u: Float, ro
     if (on) Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.systemGestures.only(WindowInsetsSides.Horizontal)).padding(horizontal = 8.dp).height(54.dp).graphicsLayer { alpha = ((open() - .55f) / .45f).coerceIn(0f, 1f) }, verticalAlignment = Alignment.CenterVertically) {
       val secs by produceState(0) { while (true) { value = Voice.secs; delay(200) } }
       if (Voice.holding) { BasicText("Let go to send", Modifier.weight(1f), s.t(18, 700, s.paper)); BasicText(clock(secs), style = s.t(18, 700, s.paper)) }
-      else { Glyph(CROSS, "Throw it away", s.paper, Modifier.size(54.dp)) { Voice.cancel() }; BasicText(clock(secs), Modifier.weight(1f), s.t(18, 700, s.paper)); Glyph(UP, "Send", s.ink, Modifier.background(s.paper, RoundedCornerShape(8.dp)).size(64.dp, 54.dp)) { Voice.end() } } } } }
+      else { Glyph(CROSS, "Throw it away", s.paper, Modifier.size(54.dp)) { Voice.cancel() }; BasicText(clock(secs), Modifier.weight(1f), s.t(18, 700, s.paper)); Fuse(s); Glyph(UP, "Send", s.ink, Modifier.background(s.paper, RoundedCornerShape(8.dp)).size(64.dp, 54.dp)) { Voice.end() } } } } }
+
+/** The quiet before he sends it: his lights go out one by one, and a word lights them all again. */
+@Composable private fun Fuse(s: Skin) { val n = Voice.lights ?: return
+  Canvas(Modifier.padding(end = 14.dp).size(68.dp, 8.dp).semantics { contentDescription = "Sending in a moment" }) { val u = 8.dp.toPx(); val step = 12.dp.toPx()
+    repeat(Patience.LIGHTS) { i -> val lit = i >= Patience.LIGHTS - n; val z = if (lit) u else u * .32f; drawRect(s.paper, Offset(i * step + (u - z) / 2, (u - z) / 2), Size(z, z)) } } }
 
 /** Something said aloud, as it stays in the chat: the shape of the voice, and under it the words. */
 @Composable fun Spoken(m: Msg, s: Skin, big: Boolean = false) { val on = Voice.playing == m.id; val wait = m.text.isEmpty() && Brain.mood == Mood.THINK && Brain.log.lastOrNull { it.mine }?.id == m.id; val now = frames(on || wait && !Brain.calm); val b = buzz(); val shape = m.print ?: "0".repeat(36)
