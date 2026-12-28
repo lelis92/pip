@@ -92,6 +92,11 @@ object Invite {
     val s = raw.trim().replace(Regex("^pip://join/", RegexOption.IGNORE_CASE), "").uppercase().replace(Regex("[\\s-]"), "").replace('O', '0').replace('I', '1').replace('L', '1')
     return if (s.length == 12 && s.all { it in ALPHABET }) s else null
   }
+  private val WHOLE = Regex("(?<![0-9A-Z])[0-9A-Z]{4}[ -][0-9A-Z]{4}[ -][0-9A-Z]{4}(?![0-9A-Z])", RegexOption.IGNORE_CASE)
+  /** What the boxes show while a code is typed or pasted. A whole message works too: the code is found inside it. */
+  fun typed(raw: String): String { val t = raw.take(1000)
+    return (WHOLE.find(t)?.value ?: t.trim().replace(Regex("^pip://join/", RegexOption.IGNORE_CASE), "")).uppercase()
+      .replace('O', '0').replace('I', '1').replace('L', '1').filter { it in ALPHABET }.take(12) }
   fun pretty(code: String) = normal(code)?.chunked(4)?.joinToString("-") ?: code.trim()
   /** A code from an opened link, or null if the link is not an invitation. */
   fun fromLink(link: String): String? = if (link.startsWith("pip://join/", ignoreCase = true)) normal(link) else null

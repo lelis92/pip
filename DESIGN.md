@@ -90,3 +90,7 @@ Every screen must:
 8. Is only the `Gap` scale, the type scale and the 2 dp border used?
 9. Have you looked at it in Yellow, Black and one more colour, at 1.0, 1.3 and 2.0, on a small screen and with TalkBack? Use the debug Showcase: `android/tools/calm-shots.sh`.
 10. Read every word aloud in Pip's voice. Cut what he wouldn't say.
+
+## Codes
+
+A code someone has to enter gets one box per character with the dashes already drawn (CodeBoxes.kt), never a free text field. Pasting works, capitals and dashes are Pip's job.

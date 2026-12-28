@@ -57,6 +57,8 @@ class RulesTest {
   }
   @Test fun invitationCodesReadLikeTheService() {
     for (r in rows("invite")) assertEquals(r.getString(0), r.optString(1).takeIf { !r.isNull(1) }, Invite.normal(r.getString(0)))
+    assertEquals("ABCDEFGHJKMN", Invite.typed("abcd-efgh-jkmn")); assertEquals("ABCDEFGHJKMN", Invite.typed("Here you go!\nCode: ABCD-EFGH-JKMN\nLink: pip://join/x"))
+    assertEquals("ABCDEFGHJKMN", Invite.typed(" pip://join/abcdefghjkmn ")); assertEquals("0101", Invite.typed("oi-0l")); assertEquals("ABCDE", Invite.typed("ab cd-e")); assertEquals(12, Invite.typed("A".repeat(40)).length); assertEquals("", Invite.typed("-- "))
     assertEquals("ABCD-EFGH-JKMN", Invite.fromLink("pip://join/abcdefghjkmn")?.let(Invite::pretty))
     assertNull(Invite.fromLink("pip://pair/abcdefghjkmn")); assertNull(Invite.fromLink("https://example.com/join/ABCDEFGHJKMN"))
   }
