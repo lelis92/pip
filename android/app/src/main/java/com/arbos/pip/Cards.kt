@@ -47,6 +47,8 @@ class CardData(val raw: JSONObject) {
   val low = raw.optDouble("low", 0.0); val high = raw.optDouble("high", 10.0); val step = raw.optDouble("step", 1.0); val value = raw.optDouble("value", 0.0)
   val acts = list("actions").map { (it as JSONArray).run { Act(getString(0), getString(1)) } }.filterNot { CardRules.onlySeen(it.label) }
   val waits get() = acts.isNotEmpty() || layout == "choose"
+  /** The title is the whole message, said by him; the board under it lives in the chat only. */
+  val spoken get() = layout == "watch" || layout == "morning"
   private val bits = runCatching { android.util.Base64.decode(s("art"), 0) }.getOrNull()?.takeIf { it.size == 72 }
   /** Whether the card has a picture for his lights at all (a watch or the morning note has none: his face stays). */
   val drawn get() = bits != null

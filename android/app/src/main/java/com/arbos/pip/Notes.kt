@@ -51,7 +51,8 @@ object Notes {
   fun show(m: Msg) {
     val c = Store.app; val t = plain(m.text).ifEmpty { if (m.mime?.startsWith("image/") == true) "I made you a picture" else m.name ?: "Something for you" }
     val b = Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.ic_note).setColor(Colours.ink()).setAutoCancel(true).setOnlyAlertOnce(true).setWhen(m.at).setShowWhen(true).setCategory(Notification.CATEGORY_MESSAGE).setVisibility(Notification.VISIBILITY_PRIVATE)
-    val q = m.ask; val k = m.card; val bell = CardNotices.due(m)
+    // what he found and his morning note are his own words: shown whole, as a message, not as a picture card
+    val q = m.ask; val k = m.card?.takeUnless { it.spoken }; val bell = CardNotices.due(m)
     if (k != null || q != null) CardNotices.apply(b, m)
     else {
       val pip = Person.Builder().setName("Pip").setIcon(Icon.createWithResource(c, R.mipmap.ic_launcher)).build()
