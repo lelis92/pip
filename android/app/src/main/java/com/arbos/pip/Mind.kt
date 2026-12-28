@@ -23,10 +23,51 @@ object OwnMind : Mind {
   fun cancel() { approvals.values.toList().forEach { it.complete(false) }; jobs.toList().forEach { it.cancel() } }
 
   private val historyFile get() = java.io.File(Store.app.filesDir, "own-history.json")
-  private fun history() = runCatching { JSONArray(historyFile.readText()) }.getOrElse { JSONArray() }
+  private fun history() = runCatching { forgetWeb(JSONArray(historyFile.readText())) }.getOrElse { JSONArray() }
+  /** Persist a scrubbed COPY at every checkpoint, not just at the end; the in-memory turn still needs the passages. */
+  fun diskHistory(messages: JSONArray) = forgetWeb(JSONArray(messages.toString()))
+  private fun keepHistory(messages: JSONArray) { val to = historyFile; val tmp = java.io.File(to.parentFile, "own-history.tmp")
+    tmp.writeText(diskHistory(messages).toString()); check(tmp.renameTo(to)) }
+  /** Also remove results left by an interrupted older build, without needing a network request. */
+  fun scrubHistory() { if (historyFile.exists()) keepHistory(history()) }
   private fun block(role: String, content: JSONArray) = JSONObject().put("role", role).put("content", content)
   private fun text(t: String) = JSONObject().put("type", "text").put("text", t)
   override fun answer(ref: String, value: Any) { /* Generic remote actions are not offered and cannot execute. */ }
+  /** Runs [block] only while no conversation turn is under way, and holds the next one back until it ends; null if one was. */
+  suspend fun <T> alone(block: suspend () -> T): T? { if (!gate.tryLock()) return null; try { return block() } finally { gate.unlock() } }
+  /** What Pip wrote first goes into the history too, so a plain "yes, do that" afterwards makes sense. Call it inside [alone]. */
+  fun wroteFirst(words: String, at: java.time.ZonedDateTime) { val m = history()
+    m.put(block("user", JSONArray().put(text("<phone>${at.format(java.time.format.DateTimeFormatter.ofPattern("EEEE HH:mm", java.util.Locale.ENGLISH))}: nobody asked; you looked in and wrote first.</phone>")))).put(block("assistant", JSONArray().put(text(words))))
+    keepHistory(if (m.length() > 32) trimHistory(m, 24) ?: m else m) }
+  /**
+   * Search results may be kept only as long as an answer needs them (Brave's terms), and pages are not ours to keep either:
+   * after a turn, every web result in the history becomes a short note. The answer and the links it used stay.
+   */
+  fun forgetWeb(messages: JSONArray): JSONArray { val web = mutableSetOf<String>()
+    for (i in 0 until messages.length()) { val c = messages.getJSONObject(i).getJSONArray("content"); for (j in 0 until c.length()) c.getJSONObject(j).let { if (it.optString("type") == "tool_call" && it.optString("name") == "web") web += it.getString("id") } }
+    for (i in 0 until messages.length()) { val c = messages.getJSONObject(i).getJSONArray("content"); for (j in 0 until c.length()) c.getJSONObject(j).let { if (it.optString("type") == "tool_result" && it.optString("id") in web) it.put("content", Web.cleared(it.optString("content"))) } }
+    return messages }
+  /**
+   * A finished turn keeps his question, his answer and one line from the phone saying the answer came from the web. The emptied
+   * search itself goes: seeing it later made him doubt and take back good answers. A failed search stays, with its reason.
+   */
+  internal fun settleWeb(messages: JSONArray): JSONArray { forgetWeb(messages)
+    val all = List(messages.length()) { messages.getJSONObject(it) }
+    fun parts(m: JSONObject) = m.getJSONArray("content").let { c -> List(c.length()) { c.getJSONObject(it) } }
+    fun calls(m: JSONObject) = parts(m).filter { it.optString("type") == "tool_call" }
+    val last = all.indexOfLast { it.getString("role") == "assistant" && calls(it).isEmpty() }
+    val gone = all.take(maxOf(last, 0)).flatMap(::parts).filter { it.optString("type") == "tool_result" && it.optString("content") == Web.FORGOTTEN }.map { it.getString("id") }.toSet()
+    if (gone.isEmpty()) return messages
+    val out = mutableListOf<JSONObject>(); var question: JSONObject? = null
+    for (m in all) { val p = parts(m); val c = calls(m)
+      if (c.any { it.optString("id") in gone }) question?.getJSONArray("content")?.let { q -> if ((0 until q.length()).none { q.getJSONObject(it).optString("text") == Web.LOOKED }) q.put(text(Web.LOOKED)) }
+      // "let me look" beside a lone search was never shown, so it goes with it
+      val keep = if (c.isNotEmpty() && c.all { it.optString("id") in gone }) emptyList() else p.filterNot { it.optString("id") in gone }
+      if (keep.isEmpty()) continue
+      // two of the same side in a row become one message, as the service expects
+      val before = out.lastOrNull(); if (before != null && before.getString("role") == m.getString("role")) keep.forEach { before.getJSONArray("content").put(it) } else out += block(m.getString("role"), JSONArray(keep))
+      if (m.getString("role") == "user" && keep.any { it.optString("type") == "text" }) question = out.last() }
+    return JSONArray(out) }
   override fun tell(text: String) {
     val job = Brain.scope.launch(start = CoroutineStart.LAZY) {
       gate.lock()
@@ -39,7 +80,7 @@ object OwnMind : Mind {
         val rules = Rules.shared
         // The answer language and the careful topics are decided here, in code, not left to the model.
         Minds.lang = rules.language(text, Minds.lang ?: rules.startLanguage()); Store.prefs.edit().putString("mindLang", Minds.lang).apply()
-        val messages = history()
+        val messages = forgetWeb(history()); Web.turn.clear()
         val tier = if (Drawing.tier(text) == "hard" || rules.careful(text, lastSaid(messages))) "hard" else "everyday"
         messages.put(block("user", JSONArray().put(text(text)).put(text(rules.phoneBlock(java.time.ZonedDateTime.now(), Minds.lang!!, rules.how(text))))))
         val done = mutableListOf<Pair<String, Boolean>>()
@@ -51,8 +92,10 @@ object OwnMind : Mind {
           messages.put(block("user", JSONArray().put(text("<phone>" + rules.recheck(wrong, Minds.lang!!) + " " + rules.phoneBlock(java.time.ZonedDateTime.now(), Minds.lang!!).removePrefix("<phone>")))))
           round(messages, tier, done)?.takeIf { it.isNotBlank() }?.let { shown = it }
         }
-        val id = "own-" + Seal.id(); Brain.log.add(Msg(id, false, shown, card = artThisTurn)); Brain.shown = id; Brain.words = 9999; Store.save(Brain.log)
-        historyFile.writeText((if (messages.length() > 32) trimHistory(messages, 24) ?: messages else messages).toString()); service.refresh()
+        // the pages he used become small links under the answer; their words are not kept
+        val (said, links) = Web.sources(shown)
+        val id = "own-" + Seal.id(); Brain.log.add(Msg(id, false, said, card = artThisTurn, links = links.ifEmpty { null })); Brain.shown = id; Brain.words = 9999; Store.save(Brain.log)
+        val kept = settleWeb(messages); keepHistory(if (kept.length() > 32) trimHistory(kept, 24) ?: kept else kept); service.refresh()
       } catch (e: CancellationException) { throw e } catch (e: Exception) {
         val reason = (e as? ThinkingService.Failure)?.reason
         android.util.Log.w("PipThinking", reason ?: e.javaClass.simpleName)
@@ -95,7 +138,7 @@ object OwnMind : Mind {
         if (ok && call.optString("name") == "phone" && call.optJSONObject("arguments")?.optString("act") in setOf("alarm", "timer", "calendar")) done += "phone:time" to true
         results.put(JSONObject().put("type", "tool_result").put("id", call.getString("id")).put("content", result))
       }
-      messages.put(block("user", results)); historyFile.writeText(messages.toString())
+      messages.put(block("user", results)); keepHistory(messages)
     }
     Brain.jot("That got a little tangled. Shall we try one thing at a time?"); return null
   }
@@ -151,11 +194,14 @@ object OwnMind : Mind {
   suspend fun forget() {
     cancel(); gate.lock()
     try {
-      service.deleteAccount(); Store.ownAccount = null; Minds.notes.clear(); Minds.saveNotes(); historyFile.delete()
+      // the service forgets the wake schedule and the phone's push address with the account
+      Looks.forget(); service.deleteAccount(); Store.ownAccount = null; Minds.notes.clear(); Minds.saveNotes(); historyFile.delete()
       Store.prefs.edit().remove("trialStart").remove("plan").remove("mindLang").remove("ownPending").remove("serverDays").remove("fairUse").remove("trialExplained").remove("trialTomorrowSeen").apply()
       Brain.log.clear(); Store.save(Brain.log); Brain.shown = null
       if (Store.device != null) { Minds.startAgent(); Store.dropOwnChat(); return }
       Store.dropOwnChat()
+      // nobody else uses this phone's push address now: let Google forget it too
+      if (BuildConfig.FCM_APP.isNotEmpty()) runCatching { com.google.firebase.messaging.FirebaseMessaging.getInstance().deleteToken() }; Link.token = null
       Store.prefs.edit().remove("mindWay").remove("welcomeDone").remove("metAt").remove("welcomeWants").apply()
       Minds.isOwn = false; Brain.call(""); Heart.wipe()
       listOf("files", "in", "out").forEach { Store.dir(it).deleteRecursively() }; Brain.paired = false; Welcome.route(""); Welcome.go(3); Brain.rest()
@@ -180,12 +226,13 @@ object Minds {
   fun load() { isOwn = BuildConfig.OWN_MIND && Store.prefs.getString("mindWay", "agent") == "own"; serverDays = Store.prefs.getInt("serverDays", 7); fraction = Store.prefs.getFloat("fairUse", 1f); plan = Store.prefs.getString("plan", "trial")!!; lang = Store.prefs.getString("mindLang", null)
     // The app was closed while Pip was thinking: say so, rather than leave their message unanswered.
     if (isOwn && Store.prefs.getBoolean("ownPending", false)) { Store.prefs.edit().remove("ownPending").apply(); Brain.jot(Rules.shared.fallback(lang ?: Rules.shared.startLanguage(), "lost")) }
+    if (BuildConfig.OWN_MIND) OwnMind.scrubHistory()
     notes.clear(); val a = JSONArray(Store.prefs.getString("mindNotes", "[]")); repeat(a.length()) { notes.add(a.getString(it)) }; Welcome.load() }
   /** Just Pip thinks from now on. The agent's chat and connection wait as they are; what it sends meanwhile waits at the relay. */
   fun startOwn() { check(BuildConfig.OWN_MIND); OwnMind.cancel(); Link.close(); if (!isOwn) Brain.swapChat(true); isOwn = true; if (!Store.prefs.contains("trialStart")) Store.prefs.edit().putLong("trialStart", System.currentTimeMillis()).apply(); Brain.paired = true; Brain.own = true; Brain.aside.addAll(Brain.log.filter { it.open }.map { it.id })
-    if (Brain.log.isEmpty() && Store.device != null) Brain.jot("Here I am, thinking on my own. Your agent's chat waits for you in How I think."); Brain.rest() }
+    if (Brain.log.isEmpty() && Store.device != null) Brain.jot("Here I am, thinking on my own. Your agent's chat waits for you in How I think."); Brain.rest(); Looks.plan() }
   /** Back to the agent with the saved connection: its chat comes back, then whatever it sent meanwhile. No new link. */
-  fun startAgent() { check(Store.device != null); OwnMind.cancel(); if (isOwn) Brain.swapChat(false); isOwn = false; Brain.own = Store.prefs.getBoolean("own", true); Brain.paired = true; Brain.aside.addAll(Brain.log.filter { it.open }.map { it.id }); Link.open(); Bells.sync(); Brain.rest() }
+  fun startAgent() { check(Store.device != null); Looks.stop(); OwnMind.cancel(); if (isOwn) Brain.swapChat(false); isOwn = false; Brain.own = Store.prefs.getBoolean("own", true); Brain.paired = true; Brain.aside.addAll(Brain.log.filter { it.open }.map { it.id }); Link.open(); Bells.sync(); Brain.rest() }
   fun saveNotes() { Store.prefs.edit().putString("mindNotes", JSONArray(notes).toString()).apply() }
   /** A new note; one it replaces (same words, ignoring case and spaces) goes, so an old preference can't come back. */
   fun remember(note: String, replaces: String?): String {

@@ -30,7 +30,7 @@ object Brain {
   /** Who answers and in what temperament; the feeling of the last thing said; and the syllable being said now. */
   var own by mutableStateOf(true); var temper by mutableStateOf("pip"); var tone by mutableStateOf(""); var toneAt = 0L; var vowel = 'a'; var mark = '.'; var fresh = false
   private var telling: Job? = null
-  fun tellPrefs() { keepPrefs(); telling?.cancel(); telling = scope.launch { delay(900); telling = null; Link.send(JSONObject().put("k", "prefs").put("reach", reach).put("quiet", quiet).put("from", from).put("to", to).put("own", own).put("temper", temper)) } }
+  fun tellPrefs() { keepPrefs(); Looks.plan(); telling?.cancel(); telling = scope.launch { delay(900); telling = null; Link.send(JSONObject().put("k", "prefs").put("reach", reach).put("quiet", quiet).put("from", from).put("to", to).put("own", own).put("temper", temper)) } }
   fun become(k: String) { temper = k; Tips.used("temper"); tone = ""; tellPrefs(); if (mood == Mood.SLEEP) mood = Mood.IDLE; feeling?.cancel(); status = Speech.hello(k) }
   private fun keepPrefs() = Store.prefs.edit().putString("reach", reach).putBoolean("quiet", quiet).putInt("from", from).putInt("to", to).putBoolean("own", own).putString("temper", temper).apply()
   fun rename(n: String) { Store.prefs.edit().apply { if (n.isBlank()) remove("name") else putString("name", n.trim().take(40)) }.apply(); nameHost(); rest() }
@@ -113,7 +113,8 @@ object Brain {
   private fun dear(s: String) = if (you.isEmpty()) s else "$s, $you"
 
   // ---- what arrives
-  private var busy = false; private var busySince = 0L; private var hush: Job? = null
+  internal var busy = false; private set
+  private var busySince = 0L; private var hush: Job? = null
   private fun work(on: Boolean, how: String = "") { hush?.cancel()
     if (on) { if (!busy) busySince = System.currentTimeMillis(); busy = true; hush = scope.launch { delay(45_000); busy = false; doing = ""; rest() } }
     else { next = null; turning?.cancel(); doing = ""; if (busy && how == "success" && System.currentTimeMillis() - busySince > 60_000) proud = true; busy = false }
@@ -189,6 +190,8 @@ object Brain {
   fun catchUp() { val m = missed ?: return; missed = null; if (log.lastOrNull()?.id == m && ask == null) { words = 0; scope.launch { delay(450); if (front) { queue.add(m); unfold() } else words = 9999 } } }
   /** A tap on the words: no need to wait for the rest. */
   fun hurry() { if (mood == Mood.SPEAK && growing == null) { reveal?.cancel(); reveal = null; words = 9999; toneAt = System.currentTimeMillis(); rest(); if (queue.isNotEmpty()) unfold() } }
+  /** Pip wrote first (a look): into Just Pip's chat, and a notification, since the app is closed when he does. */
+  fun wrote(m: Msg) { if (log.any { it.id == m.id }) return; put(m); arrived(m); Widget.refresh() }
   private fun arrived(m: Msg) { if (!front || Play.on != null) { shown = m.id; words = 9999; missed = m.id; if (!front) Notes.show(m); return }; queue.add(m.id); unfold() }
   private fun unfold() { if (reveal?.isActive == true || ask != null) return
     if (queue.isEmpty()) { val s = growing ?: return; if (shown != s) queue.add(s) else if (words >= 9999) return }
@@ -200,7 +203,7 @@ object Brain {
 
   // ---- what goes out
   const val SHOW = "Show me what you can do"
-  fun tell(raw: String, print: String? = null, secs: Int = 0) { if (raw == SHOW) return showOff(); Hands.resume(); val h = held; if (Minds.isOwn && h?.file != null) { jot("I can only read words in this test build. Your file has stayed on this phone."); return }; val t = listOfNotNull(raw.trim().ifEmpty { null }, h?.text).joinToString("\n"); if (t.isEmpty() && h?.file == null) return
+  fun tell(raw: String, print: String? = null, secs: Int = 0) { if (raw == SHOW) return showOff(); if (held == null && Singing.request(raw.trim())) { typed = -1; return }; Hands.resume(); val h = held; if (Minds.isOwn && h?.file != null) { held = null; jot("I can only read words for now. Your file stayed on this phone."); return }; val t = listOfNotNull(raw.trim().ifEmpty { null }, h?.text).joinToString("\n"); if (t.isEmpty() && h?.file == null) return
     if (Meet.on) Meet.end(quiet = true); if (print != null) Tips.used("voice"); if (h?.file != null) Tips.used(if (h.print == null) "photo" else "voice"); focus = null
     val id = Seal.id(); val o = JSONObject().put("k", "say").put("text", t).put("feel", Heart.feel); if (h?.file != null) o.put("files", org.json.JSONArray().put(Link.sendFile(h.file, h.name, h.mime ?: "application/octet-stream")))
     held = null; typed = -1; queue.clear(); reveal?.cancel(); words = 9999; put(Msg(id, true, t, file = h?.file?.path, name = h?.name, mime = h?.mime, print = h?.print ?: print, secs = h?.secs ?: secs)); if (Minds.isOwn) { OwnMind.tell(t); return } else Link.send(o, id)

@@ -48,6 +48,8 @@
     <receiver android:name=".Widget" android:exported="true" android:label="Pip"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/widget"/></receiver>
     <receiver android:name=".CardWidget" android:exported="true" android:label="@string/card_name"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/card"/></receiver>
     <receiver android:name=".Ring" android:exported="false"/>
+    <!-- Just Pip writing first: this phone's own clock for the looks, when no push comes -->
+    <receiver android:name=".LookAlarm" android:exported="false"/>
     <receiver android:name=".Updated" android:exported="false"><intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/></intent-filter></receiver>
     <activity android:name=".Awake" android:exported="false" android:showWhenLocked="true" android:turnScreenOn="true" android:excludeFromRecents="true" android:taskAffinity="" android:launchMode="singleInstance" android:screenOrientation="portrait" android:configChanges="uiMode"/>
     <service android:name=".Paper" android:exported="true" android:label="@string/paper_name" android:permission="android.permission.BIND_WALLPAPER"><intent-filter><action android:name="android.service.wallpaper.WallpaperService"/></intent-filter><meta-data android:name="android.service.wallpaper" android:resource="@xml/paper"/></service>

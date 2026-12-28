@@ -163,7 +163,7 @@ const val VOICE = 38
         // always the same big voice, however much he says: long answers scroll along as he speaks. Only a block of code is set smaller, so its lines hold.
         var lay by remember(z.id) { mutableStateOf<TextLayoutResult?>(null) }; var top by remember(z.id) { mutableFloatStateOf(0f) }
         LaunchedEffect(z.id, live) { if (live) snapshotFlow { Brain.words }.collect { k -> val l = lay ?: return@collect; val e = Speech.beats(l.layoutInput.text.text); if (k in 1..e.size) { val line = l.getLineForOffset(e[k - 1] - 1); val y = (top + l.getLineBottom(min(line + 1, l.lineCount - 1)) - sc.viewportSize).toInt(); if (y > sc.value) launch { sc.animateScrollTo(y, tween(420, easing = Ease)) } } } }
-        BasicText(if (live) unfolding(a, Brain.words, s.ink) else a, Modifier.onPlaced { top = it.positionInParent().y }.then(if (live) Modifier.pointerInput(Unit) { detectTapGestures { Brain.hurry() } } else Modifier).semantics { liveRegion = LiveRegionMode.Polite }, s.t(VOICE, 800, lh = 1.12f), onTextLayout = { lay = it }) }
+        BasicText(if (live) unfolding(a, Brain.words, s.ink) else a, Modifier.onPlaced { top = it.positionInParent().y }.then(if (live) Modifier.pointerInput(Unit) { detectTapGestures { Brain.hurry() } } else Modifier).semantics { liveRegion = LiveRegionMode.Polite }, s.t(VOICE, 800, lh = 1.12f), onTextLayout = { lay = it }); if (!live) Sources(z, s) }
       else if (last == null && Brain.mood != Mood.THINK) BasicText("Hold my face and talk, or type below.", style = s.t(31, 700, lh = 1.1f))
       if (working) Working(s, alone = mine != null || z == null) } }
   val spread = remember { Animatable(0f) }; LaunchedEffect(hearing) { spread.animateTo(if (hearing) 1f else 0f, tween(if (Brain.calm) 160 else if (hearing) 900 else 520, easing = Ease)) }; val busyHere by remember { derivedStateOf { spread.value > 0f } }
@@ -190,7 +190,7 @@ const val VOICE = 38
       items(Brain.log, { it.id }) { m -> Column(Modifier.then(if (m.id == Brain.chatAt) Modifier.border(1.dp, s.ink, RoundedCornerShape(8.dp)).padding(12.dp) else Modifier)) {
         BasicText((if (m.mine) "You" else "Pip") + ", " + day.format(java.util.Date(m.at)), style = s.t(15, 800))
         if (m.voice) { Spacer(Modifier.height(6.dp)); Spoken(m, s, big = true) } else Attachment(m, s, view)
-        if (!m.voice) { val words = m.card?.let { c -> val g = Glance(c, m.ticks); listOf(c.title, g.big, g.line).filter { it.isNotBlank() }.distinct().joinToString("\n") } ?: m.text; BasicText(rich(words), style = if (m.mine) s.t(20, 700) else s.t(30, 800, lh = 1.14f)) }
+        if (!m.voice) { val words = m.card?.let { c -> val g = Glance(c, m.ticks); listOf(c.title, g.big, g.line).filter { it.isNotBlank() }.distinct().joinToString("\n") } ?: m.text; BasicText(rich(words), style = if (m.mine) s.t(20, 700) else s.t(30, 800, lh = 1.14f)); Sources(m, s) }
         if (m.done == "Passed") BasicText("This one has passed.", style = s.t(17, 700)) else if (m.done != null && m.done != "Seen") BasicText("You answered: ${m.done}", style = s.t(17, 700))
         if ((m.card != null || m.ask != null) && m.done == null) BasicText(if (m.card != null) "Open card" else "Open question", Modifier.clickable(role = Role.Button) { Brain.look(m.id) }.heightIn(min = 48.dp).wrapContentHeight(), s.t(17, 700))
       } }

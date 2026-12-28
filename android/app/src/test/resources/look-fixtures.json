@@ -1,0 +1,31 @@
+{
+  "about": "Replies to a look and what the phone does with them: [reply, language, context, already said, name, why]. why is ok when it may be shown. Read by LookRulesTest.kt and brain/test/test_looks.py.",
+  "context": "Now: Sunday 27 December 2026, 10:10, Europe/Bratislava.\nTheir name: Nora.\nNotes about them:\n- Has a job interview at Telekom on Tuesday 29 December at 14:00\n- Sister Jana visits on 2 January\nReminders on this phone:\n- today 18:00: call mum\nYour chat lately (oldest first):\n- yesterday 21:02, they: Baking a lemon cake tomorrow for Jana's birthday\n- yesterday 21:02, you: That sounds lovely!",
+  "check": [
+    ["[SILENT]", "en", "ctx", [], "Nora", "silent"],
+    ["  [silent] ", "en", "ctx", [], "Nora", "silent"],
+    ["", "en", "ctx", [], "Nora", "silent"],
+    ["[[calm]] [SILENT]", "en", "ctx", [], "Nora", "silent"],
+    ["[[happy]] Morning, Nora! How did the lemon cake turn out for Jana?", "en", "ctx", [], "Nora", "ok"],
+    ["[[tender]] Your call with mum is at 18:00 today, Nora.", "en", "ctx", [], "Nora", "ok"],
+    ["[[excited]] Tuesday at 14:00 is the Telekom interview. Want to rehearse a few answers together?", "en", "ctx", [], "Nora", "ok"],
+    ["[[happy]] Ahoj Nora! Ako dopadla citrónová torta pre Janu?", "sk", "ctx", [], "Nora", "ok"],
+    ["[[curious]] Ahoj, Nora! Chutila citrónová torta Jane?", "sk", "ctx", [], "Nora", "ok"],
+    ["[[happy]] Your interview is at 15:00 on Tuesday, Nora!", "en", "ctx", [], "Nora", "unseen number"],
+    ["[[happy]] Say hi to Martin from me, Nora!", "en", "ctx", [], "Nora", "unseen name"],
+    ["[[sad]] I missed you, Nora. You haven't written since yesterday.", "en", "ctx", [], "Nora", "needy"],
+    ["[[sad]] Chýbaš mi, Nora. Neozvala si sa od včera.", "sk", "ctx", [], "Nora", "needy"],
+    ["[[happy]] I've set a reminder for your interview, Nora.", "en", "ctx", [], "Nora", "claim"],
+    ["[[happy]] Ako dopadla torta? Bola dobrá? Chutila Jane?", "sk", "ctx", [], "Nora", "questions"],
+    ["[[happy]] Morning, Nora. The cake. The interview. The call. Jana.", "en", "ctx", [], "Nora", "cut"],
+    ["[[happy]] Morning, Nora, I was just thinking about how lovely it is that you are baking a lemon cake for Jana, and how the whole kitchen must smell of lemons, and how she will smile when she sees it, and how nice it is to have a sister who visits, and how the new year is coming, and how many cakes there will be then", "en", "ctx", [], "Nora", "long"],
+    ["Nora! The cake.\nThe interview.\nThe call.\nJana.", "en", "ctx", [], "Nora", "long"],
+    ["[[happy]] Here is the recipe: https://example.com/cake", "en", "ctx", [], "Nora", "link"],
+    ["[[happy]] Morning, Nora! How did the lemon cake turn out for Jana?", "sk", "ctx", [], "Nora", "language"],
+    ["[[happy]] Nora, how did the lemon cake turn out for Jana?", "en", "ctx", ["Morning, Nora! How did the lemon cake turn out for Jana?"], "Nora", "repeat"],
+    ["[[proud]] Good luck at the Telekom interview on Tuesday, Nora!", "en", "ctx", ["Morning, Nora! How did the lemon cake turn out for Jana?"], "Nora", "ok"],
+    ["Morning, Nora! Is the cake for Jana in the oven yet?", "en", "ctx", [], "Nora", "ok"],
+    ["[[excited]] Nora, ty ho trávиш s Janou, to znie krásne.", "sk", "ctx", [], "Nora", "script"],
+    ["[[happy]] Nora, I'm so glad Jana gets a lemon cake. I'll be thinking of you on Tuesday.", "en", "ctx", [], "Nora", "ok"]
+  ]
+}

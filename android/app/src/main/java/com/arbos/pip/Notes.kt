@@ -23,17 +23,23 @@ class PipApp : Application() {
     if (BuildConfig.FCM_APP.isNotEmpty()) { FirebaseApp.initializeApp(this, FirebaseOptions.Builder().setApplicationId(BuildConfig.FCM_APP).setApiKey(BuildConfig.FCM_KEY).setProjectId(BuildConfig.FCM_PROJECT).setGcmSenderId(BuildConfig.FCM_SENDER).build())
       register() }
     // a safety net if a push is lost, or the phone has no Google services
-    getSystemService(JobScheduler::class.java).run { if (getPendingJob(1) == null) schedule(JobInfo.Builder(1, ComponentName(this@PipApp, Check::class.java)).setPeriodic(15 * 60_000L).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build()) } }
+    getSystemService(JobScheduler::class.java).run { if (getPendingJob(1) == null) schedule(JobInfo.Builder(1, ComponentName(this@PipApp, Check::class.java)).setPeriodic(15 * 60_000L).setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).build()) }
+    Looks.plan() }
 }
 /** Asks Google for this phone's address. It can fail on a fresh or offline phone, so every opening tries again until it works. */
-fun register() { if (Link.token == null && BuildConfig.FCM_APP.isNotEmpty()) FirebaseMessaging.getInstance().token.addOnCompleteListener { t -> if (t.isSuccessful) { Link.token = t.result; android.util.Log.i("Pip", "push ready") } else android.util.Log.w("Pip", "push not ready", t.exception) } }
+fun register() { if (Link.token == null && BuildConfig.FCM_APP.isNotEmpty()) FirebaseMessaging.getInstance().token.addOnCompleteListener { t -> if (t.isSuccessful) { Link.token = t.result; android.util.Log.i("Pip", "push ready"); Looks.plan() } else android.util.Log.w("Pip", "push not ready", t.exception) } }
+/** Two kinds of push arrive here: the agent's room (an id, maybe the words) and Just Pip's service (type wake, no words). */
 class Push : FirebaseMessagingService() {
-  override fun onNewToken(t: String) { Link.token = t }
-  override fun onMessageReceived(m: RemoteMessage) { android.util.Log.i("Pip", "push came"); if (!Brain.front) runBlocking { withTimeoutOrNull(18_000) { Link.visit(m.data["id"], m.data["c"]) } } }
+  override fun onNewToken(t: String) { Link.token = t; Brain.scope.launch { Looks.plan() } }
+  override fun onMessageReceived(m: RemoteMessage) { if (m.data["type"] == "wake") { android.util.Log.i("Pip", "wake came"); Looks.woken("push"); return }
+    android.util.Log.i("Pip", "push came"); if (!Brain.front) runBlocking { withTimeoutOrNull(18_000) { Link.visit(m.data["id"], m.data["c"]) } } }
 }
 class Check : JobService() {
   private var j: Job? = null
-  override fun onStartJob(p: JobParameters): Boolean { if (Brain.front) return false; Update.check(); if (Store.device == null) return false; j = Brain.scope.launch { runCatching { Link.visit() }; jobFinished(p, false) }; return true }
+  override fun onStartJob(p: JobParameters): Boolean {
+    // Just Pip: a look, if one is due. The same for the push's job, the alarm's job and this 15-minute safety net.
+    if (p.jobId == Looks.JOB || Minds.isOwn) { if (p.jobId != Looks.JOB) Update.check(); j = Brain.scope.launch { runCatching { Looks.due(if (p.jobId == Looks.JOB) "wake" else "check") }; jobFinished(p, false) }; return true }
+    if (Brain.front) return false; Update.check(); if (Store.device == null) return false; j = Brain.scope.launch { runCatching { Link.visit() }; jobFinished(p, false) }; return true }
   override fun onStopJob(p: JobParameters): Boolean { j?.cancel(); return true }
 }
 

@@ -22,10 +22,12 @@ object Sound {
   private var leftAt = -9999L
   /** If something else is already playing, the music stays out of its way. Our own fade-out must not count as "something else". */
   fun resume() { if (android.os.SystemClock.uptimeMillis() - leftAt > 1500) othersPlaying = app?.getSystemService(AudioManager::class.java)?.isMusicActive == true; front = true; pool.autoResume() }
-  fun pause() { front = false; leftAt = android.os.SystemClock.uptimeMillis(); charging(0f); purring(false); pool.autoPause() }
+  fun pause() { Singing.stop(); front = false; leftAt = android.os.SystemClock.uptimeMillis(); charging(0f); purring(false); pool.autoPause() }
 
   /** Nothing sounds while the microphone is open, or Pip would hear himself. */
-  fun play(res: Int, vol: Float = 1f, rate: Float = 1f): Int { if (!Brain.sounds || !front || Motion.faceDown || Brain.mood == Mood.HEAR) return 0; return pool.play(ids[res] ?: return 0, vol, vol, 1, 0, rate.coerceIn(.5f, 2f)) }
+  fun play(res: Int, vol: Float = 1f, rate: Float = 1f): Int { if (!Brain.sounds || !front || Motion.faceDown || Brain.mood == Mood.HEAR || Singing.active) return 0; return pool.play(ids[res] ?: return 0, vol, vol, 1, 0, rate.coerceIn(.5f, 2f)) }
+  val singingAllowed get() = front && !othersPlaying
+  fun quietForSinging() { charging(0f); purring(false) }
   fun tap() { play(R.raw.sig_tap, 1f, .94f + Random.nextFloat() * .12f) }
 
   private var chargeId = 0; private var purrId = 0
@@ -69,7 +71,7 @@ object Sound {
   // ---- loops
   private class Loop(val res: Int) { @Volatile var pcm: ShortArray? = null; var pos = 0; var gain = 0f; var asked = false }
   private val tune = Loop(R.raw.mus_signal); private val wait = Loop(R.raw.amb_wait); private val loops = listOf(tune, wait)
-  private fun want(l: Loop): Float { val m = Brain.mood; if (!front || Motion.faceDown || m == Mood.HEAR || Voice.playing != null) return 0f; val asking = Brain.ask != null
+  private fun want(l: Loop): Float { val m = Brain.mood; if (!front || Motion.faceDown || m == Mood.HEAR || Voice.playing != null || Singing.active) return 0f; val asking = Brain.ask != null
     return if (l == tune) { if (Brain.music && !othersPlaying) .42f * (if (asking) .30f else if (m == Mood.SPEAK) .72f else if (m == Mood.SLEEP) .6f else 1f) else 0f } else if (Brain.sounds && asking && Brain.charge < .01f) .36f else 0f }
   private fun mix() {
     val min = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT)
@@ -83,7 +85,7 @@ object Sound {
       if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
       acc.fill(0f)
       val muffle = if (Brain.ask != null) .10f else if (Brain.mood == Mood.SLEEP) .14f else 1f; val o1 = open + (muffle - open) * .05f
-      loops.forEachIndexed { i, l -> val p = l.pcm ?: return@forEachIndexed; val a = l.gain; val sp = if (!front || Motion.faceDown || Brain.mood == Mood.HEAR) .3f else if (gs[i] > a) .022f else .045f
+      loops.forEachIndexed { i, l -> val p = l.pcm ?: return@forEachIndexed; val a = l.gain; val sp = if (!front || Motion.faceDown || Brain.mood == Mood.HEAR || Singing.active) .3f else if (gs[i] > a) .022f else .045f
         val b = a + (gs[i] - a) * sp; l.gain = if (b < .0008f && gs[i] == 0f) 0f else b; if (a == 0f && b == 0f) return@forEachIndexed
         val filter = l == tune; var pos = l.pos
         for (n in 0 until BLOCK) { val u = n / BLOCK.toFloat(); val g = a + (b - a) * u; var x = p[pos].toFloat(); var y = p[pos + 1].toFloat(); pos += 2; if (pos >= p.size) pos = 0

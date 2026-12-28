@@ -1,6 +1,6 @@
 // Pip relay. Both sides call out to it; it passes on sealed envelopes and holds them until collected.
 // It never has a key: it sees that something passed, when, and how big it was.
-import { DurableObject } from "cloudflare:workers";
+import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { page } from "./page.js";
 
 const MAX_BODY = 700_000, MAX_ROOM = 24_000_000, MAX_ITEMS = 600, KEEP_MS = 14 * 864e5, IDLE_MS = 90 * 864e5, PAIR_MS = 20 * 6e4;
@@ -20,6 +20,23 @@ export default {
     return env.ASSETS ? env.ASSETS.fetch(req) : json({ error: "not found" }, 404);
   },
 };
+
+/**
+ * A side door for another Worker of the same owner (a service binding to entrypoint "Wake"); it has no public address.
+ * It can only send the fixed, wordless hint "wake" to one phone, so the Firebase key stays here alone.
+ */
+export class Wake extends WorkerEntrypoint {
+  async fetch(req) {
+    if (req.method !== "POST" || !this.env.FCM_KEY) return json({ error: "no" }, 503);
+    const { token: to } = await req.json().catch(() => ({}));
+    if (typeof to !== "string" || !to || to.length > 4096) return json({ error: "bad" }, 400);
+    try {
+      const k = JSON.parse(this.env.FCM_KEY), at = await token(k);
+      const r = await fetch(`https://fcm.googleapis.com/v1/projects/${k.project_id}/messages:send`, { method: "POST", signal: AbortSignal.timeout(10000), headers: { authorization: `Bearer ${at}`, "content-type": "application/json" }, body: JSON.stringify({ message: { token: to, data: { type: "wake" }, android: { priority: "HIGH", ttl: "300s" } } }) });
+      await r.body?.cancel(); return json({ ok: r.ok }, r.ok ? 200 : r.status === 404 ? 404 : 502);
+    } catch { return json({ error: "push" }, 502); }
+  }
+}
 
 export class Room extends DurableObject {
   constructor(ctx, env) {

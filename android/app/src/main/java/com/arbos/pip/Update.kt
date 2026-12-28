@@ -56,7 +56,7 @@ class Updated : BroadcastReceiver() {
       PackageInstaller.STATUS_SUCCESS -> {}
       PackageInstaller.STATUS_FAILURE_ABORTED -> Update.stage = Update.Stage.READY
       else -> { android.util.Log.w("Pip", "update refused $s ${i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}"); Update.stage = Update.Stage.FAILED } }
-    Intent.ACTION_MY_PACKAGE_REPLACED -> { Update.cleared(); Store.prefs.edit().putBoolean("fresh", true).commit(); Bells.plan(); Widget.refresh(); Notes.back()
+    Intent.ACTION_MY_PACKAGE_REPLACED -> { Update.cleared(); Store.prefs.edit().putBoolean("fresh", true).commit(); Bells.plan(); Looks.plan(); Widget.refresh(); Notes.back()
       runCatching { c.startActivity(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
-    Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> { Bells.plan(); Widget.refresh() } } }
+    Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> { Bells.plan(); Widget.refresh(); Looks.plan() } } }
 }

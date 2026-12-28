@@ -30,8 +30,8 @@ import kotlin.math.*
 
 /** Small calming pastimes played on his face, in his own lights. No scores, no timers, no losing: only what we make, and he keeps it. */
 object Play {
-  val KEYS = listOf("breathe", "garden", "sky", "sand", "hum")
-  private val NAMES = mapOf("breathe" to "breathe with me", "garden" to "our garden", "sky" to "our sky", "sand" to "the sand", "hum" to "humming")
+  val KEYS = listOf("breathe", "garden", "sky", "sand", "hum", "sing")
+  private val NAMES = mapOf("breathe" to "breathe with me", "garden" to "our garden", "sky" to "our sky", "sand" to "the sand", "hum" to "humming", "sing" to "singing")
   /** "choose" for the choice page, a pastime while one is open, null otherwise. */
   var on by mutableStateOf<String?>(null); private set
   /** The pastime on his face, also while it melts back into him. */
@@ -49,7 +49,7 @@ object Play {
     if (on == null) seen = Brain.log.lastOrNull { !it.mine }?.id
     if (k == "choose") { if (scene == null) on = k; return }
     if (scene?.key == k && !leaving) return
-    scene?.close(); leaving = false; scene = when (k) { "breathe" -> Breath(); "garden" -> Garden(); "sky" -> Sky(); "sand" -> Sand(); else -> Hum() }; on = k
+    scene?.close(); leaving = false; scene = when (k) { "breathe" -> Breath(); "garden" -> Garden(); "sky" -> Sky(); "sand" -> Sand(); "sing" -> Sing(); else -> Hum() }; on = k
     if (Brain.mood == Mood.SLEEP) Brain.settle() }
   /** One tap or the back gesture. What was made is kept at once, then the scene melts back into his face. */
   fun leave() { val sc = scene ?: return close(); if (leaving) return; sc.close(); leaving = true; Feel.stop()
@@ -62,7 +62,7 @@ object Play {
   /** The agent's way in: open one when asked, or hear what is kept. */
   suspend fun act(o: JSONObject): Did { val w = o.optString("do")
     if (w == "remember") return Kept.summary()
-    if (w !in KEYS) return Did(false, "play takes do: breathe, garden, sky, sand, hum, or remember for what is kept.")
+    if (w !in KEYS) return Did(false, "play takes do: breathe, garden, sky, sand, hum, sing, or remember for what is kept.")
     val what = NAMES[w]!!
     if (Brain.front) { if (Voice.on) return Did(false, "They're talking to me right now, so I didn't open $what. Ask again in a moment.")
       open(w); return Did(true, "${what.replaceFirstChar { it.uppercase() }} is open on Pip's face now. One tap or the back gesture leaves it. Let them be; there's nothing to win and no need to check on them.") }
@@ -183,7 +183,8 @@ private val CHOICES = listOf(
   Triple("garden", "Our garden", "Plant seeds of light. A little rain, and they grow over the days."),
   Triple("sky", "Our sky", "Join stars into a shape and give it a name."),
   Triple("sand", "Sand", "Draw slow lines. Tilt me to smooth them away."),
-  Triple("hum", "Humming", "Tap a little tune and I'll hum it back."))
+  Triple("hum", "Humming", "Tap a little tune and I'll hum it back."),
+  Triple("sing", "Singing", "Yodel, opera, scat or a lullaby. In my own little voice."))
 
 @Composable fun PlayPanel(s: Skin) {
   BackHandler(!Brain.covered) { if (Play.choosing) Play.close() else Play.leave() }
@@ -217,6 +218,7 @@ private val CHOICES = listOf(
   return produceState(2.5f) { owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { val t0 = SystemClock.uptimeMillis() - (value * 1000).toLong(); while (isActive) { if (!Brain.calm) value = (SystemClock.uptimeMillis() - t0) / 1000f; delay(90) } } } }
 /** Each pastime as a tiny live picture, 11 by 8 lights. */
 private fun mini(k: String, i: Int, j: Int, t: Float): Float = when (k) {
+  "sing" -> { val mouth = 1.1f + .3f * sin(t * 2f); if (j in 1..2 && (i in 2..3 || i in 7..8)) .9f else if (((i - 5f) / 1.6f).pow(2) + ((j - 5f) / mouth).pow(2) < 1f) .9f else .06f }
   "breathe" -> { val b = (1 - cos(t * PI.toFloat() * 2 / 8f)) / 2; val d = hypot(i - 5f, (j - 3.5f) * 1.1f); sat1((1.4f + 2.6f * b - d) / 1.3f) * (.55f + .45f * b) + .1f }
   "garden" -> { val sw = .35f * sin(t * .9f); if (j == 7) .35f + .1f * hash(i, 3) else if (i == 5 && j in 3..6) .7f else if (j == 5 && (i == 4 || i == 6)) .8f else if (abs(i - 5 - sw * .5f) + abs(j - 1.6f) < 1.3f) 1f else if (i == 2 && j == 6) .8f else if (i == 2 && j == 5) .55f else .07f }
   "sky" -> { val st = listOf(1f to 1f, 4f to 2.5f, 7f to 1.5f, 9f to 5f, 5f to 6f); var v = .05f + .05f * hash(i, j)

@@ -34,7 +34,7 @@ object Welcome {
     if (Welcome.active) BasicText("${n.coerceAtMost(6) + 1} / 7", style = s.t(16, 700))
     if (Welcome.route == "privacy") {
       BasicText("A little thing before we start.", Modifier.semantics { heading() }, s.t(38, 800, lh = 1.08f))
-      BasicText("What you say goes over the internet to an AI company to work out my answer. What I remember stays on this phone. I can be wrong.", style = s.t(24, 700))
+      BasicText("What you say goes over the internet to an AI company to work out my answer. When I look something up, the question goes to a search service. What I remember stays on this phone. I can be wrong.", style = s.t(24, 700))
       if (BuildConfig.DEBUG) BasicText("This test build borrows thinking from a pretend helper on this computer. No real AI company is contacted.", style = s.t(18, 700))
       // The invitation code: typed, pasted, or filled in by a pip://join/ link. It is only sent to make the account.
       if (Store.ownAccount == null) {
