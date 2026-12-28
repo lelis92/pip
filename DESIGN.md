@@ -94,3 +94,17 @@ Every screen must:
 ## Codes
 
 A code someone has to enter gets one box per character with the dashes already drawn (CodeBoxes.kt), never a free text field. Pasting works, capitals and dashes are Pip's job.
+
+## 9. Every feature is designed, not only tidy
+
+The rules above keep a screen calm. This one makes it Pip's. The owner's words: "beautiful, unique, artistic, modern", with every page and feature designed on purpose. A correct, tidy screen that could belong to any app is not finished.
+
+- **Design before code.** Write one sentence: what should this feel like? Make at least two different versions of the main moment, look at both on the phone's screen, keep the better one and say why.
+- **Pip is the interface.** A feature shows itself first in his face and his lights, then in words. He does the thing: he watches, reads, waits, finds. A list or a form comes second, and only if someone needs it.
+- **One signature moment per feature,** made of his square lights and found nowhere else. For example, a photo he is given turns into his own lights before he answers, or a watched price is a small line of lights. One moment, done well; everything around it stays quiet.
+- **Design every state:** empty, waiting, working, found, failed, finished. Never a bare spinner, a blank page or a system error.
+- **Motion and sound mean something.** One thing moves at a time, with weight and an ending. His own beeps, short, and silent when he is muted. Reduced motion gets a still picture that is just as good.
+- **Composition.** Large type, generous empty space, one clear focus, strong alignment. The colour and the ink do the work: no gradients, soft shadows, glass, stacked cards, emoji or stock pictures.
+- **Cute comes from behaviour,** not decoration. If a detail would be annoying the tenth time, make it rarer or cut it.
+
+The last check: cover the word Pip. Would someone still know whose app this is? If not, it goes back to the first step.

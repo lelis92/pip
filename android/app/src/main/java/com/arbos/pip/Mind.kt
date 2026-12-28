@@ -15,7 +15,7 @@ object AgentMind : Mind {
 object OwnMind : Mind {
   val service = ThinkingService()
   private val gate = kotlinx.coroutines.sync.Mutex()
-  private var artThisTurn: CardData? = null
+  private var artThisTurn: CardData? = null; private var feltThisTurn: String? = null
   private val jobs = mutableSetOf<Job>()
   private val approvals = mutableMapOf<String, CompletableDeferred<Boolean>>()
   fun waiting(id: String) = id in approvals
@@ -70,11 +70,11 @@ object OwnMind : Mind {
     return JSONArray(out) }
   override fun tell(text: String) {
     val job = Brain.scope.launch(start = CoroutineStart.LAZY) {
-      gate.lock()
+      gate.lock(); var answer: Msg? = null
       // Marks a turn in progress. If the app is closed before it ends, Pip says so next time instead of leaving silence.
       Store.prefs.edit().putBoolean("ownPending", true).apply()
       try {
-        service.start(); artThisTurn = null
+        service.start(); artThisTurn = null; feltThisTurn = null
         if (Minds.plan == "trial" && Minds.days == 0) { Minds.explainTrial(); return@launch }
         if (Minds.limited) { Brain.jot("That's my thinking allowance for now. My reminders and your saved things are still here."); return@launch }
         val rules = Rules.shared
@@ -82,7 +82,7 @@ object OwnMind : Mind {
         Minds.lang = rules.language(text, Minds.lang ?: rules.startLanguage()); Store.prefs.edit().putString("mindLang", Minds.lang).apply()
         val messages = forgetWeb(history()); Web.turn.clear()
         val tier = if (Drawing.tier(text) == "hard" || rules.careful(text, lastSaid(messages))) "hard" else "everyday"
-        messages.put(block("user", JSONArray().put(text(text)).put(text(rules.phoneBlock(java.time.ZonedDateTime.now(), Minds.lang!!, rules.how(text))))))
+        messages.put(block("user", JSONArray().put(text(text)).put(text(rules.phoneBlock(java.time.ZonedDateTime.now(), Minds.lang!!, rules.how(text)).removeSuffix("</phone>") + OwnSelf.mood(Heart.feel) + "</phone>"))))
         val done = mutableListOf<Pair<String, Boolean>>()
         var shown = round(messages, tier, done) ?: return@launch
         // A reply may not claim what the phone didn't do this turn; the model gets one chance to put it right.
@@ -94,7 +94,7 @@ object OwnMind : Mind {
         }
         // the pages he used become small links under the answer; their words are not kept
         val (said, links) = Web.sources(shown)
-        val id = "own-" + Seal.id(); Brain.log.add(Msg(id, false, said, card = artThisTurn, links = links.ifEmpty { null })); Brain.shown = id; Brain.words = 9999; Store.save(Brain.log)
+        val id = "own-" + Seal.id(); answer = Msg(id, false, said, card = artThisTurn, links = links.ifEmpty { null }, mood = feltThisTurn)
         val kept = settleWeb(messages); keepHistory(if (kept.length() > 32) trimHistory(kept, 24) ?: kept else kept); service.refresh()
       } catch (e: CancellationException) { throw e } catch (e: Exception) {
         val reason = (e as? ThinkingService.Failure)?.reason
@@ -109,7 +109,9 @@ object OwnMind : Mind {
           null -> if (e is java.io.IOException) Brain.jot("I can't reach the internet just now. Your words are still here. Try again when we're online.") else Brain.jot("Something went wrong on my side. Your words are still here. Please try again.")
           else -> Brain.jot("My thinking place isn't answering just now. Your words are still here. Try again a bit later.")
         }
-      } finally { Store.prefs.edit().remove("ownPending").apply(); gate.unlock(); Brain.mood = Mood.IDLE; Brain.rest() }
+      } finally { Store.prefs.edit().remove("ownPending").apply(); gate.unlock(); Brain.mood = Mood.IDLE; Brain.rest()
+        // Said aloud, like everything he says: syllable by syllable, with the face of how it feels.
+        answer?.let(Brain::wrote) }
     }
     jobs += job; job.invokeOnCompletion { jobs -= job }; job.start()
   }
@@ -122,7 +124,7 @@ object OwnMind : Mind {
     val held = mutableListOf<String>(); val before = done.size
     repeat(6) { step ->
       Brain.mood = Mood.THINK
-      val (said, calls) = service.think(messages, tier)
+      val (raw, calls) = service.think(messages, tier); val (felt, said) = OwnSelf.split(raw); if (felt != null) feltThisTurn = felt
       val content = JSONArray(); if (said.isNotBlank()) content.put(text(said)); calls.forEach { content.put(it) }
       if (content.length() == 0 && step == 0) throw ThinkingService.Failure("provider_stream")
       // Nothing more to say after the tools is fine: the held words, or the plain fallback, are what they see, and what the chat keeps.
