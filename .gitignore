@@ -12,3 +12,6 @@ service-account*.json
 __pycache__/
 .pytest_cache/
 .kotlin/
+brain/node_modules
+brain/.state*
+brain/results/**/*.log

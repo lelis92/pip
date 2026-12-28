@@ -17,12 +17,19 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 
 /** One thing he promised to remind you of. It lives on the phone, so it comes even when the computer is off. */
-data class Bell(val id: String, val at: Long, val text: String, val ring: Boolean, val write: Boolean, val repeat: String) {
-  fun json() = JSONObject().put("id", id).put("at", at).put("text", text).put("ring", ring).put("write", write).put("repeat", repeat)
-  fun next(now: Long): Bell? { if (repeat == "none") return null; val z = ZoneId.systemDefault(); var d = Instant.ofEpochMilli(at).atZone(z); do { d = d.plusDays(if (repeat == "weekly") 7 else 1) } while (d.toInstant().toEpochMilli() <= now || repeat == "weekdays" && d.dayOfWeek >= DayOfWeek.SATURDAY); return copy(at = d.toInstant().toEpochMilli()) }
-  fun whenWords(): String { val d = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()); val n = Duration.between(LocalDate.now().atStartOfDay(ZoneId.systemDefault()), d).toDays(); val h = d.format(DateTimeFormatter.ofPattern("HH:mm"))
-    return (when { repeat == "daily" -> "Every day"; repeat == "weekdays" -> "Weekdays"; repeat == "weekly" -> "Every " + d.format(DateTimeFormatter.ofPattern("EEEE")); n == 0L -> "Today"; n == 1L -> "Tomorrow"; else -> d.format(DateTimeFormatter.ofPattern("EEE d MMM")) }) + ", $h" }
-  companion object { fun of(o: JSONObject) = Bell(o.getString("id"), o.getLong("at"), o.getString("text"), o.optBoolean("ring"), o.optBoolean("write", true), o.optString("repeat", "none")) }
+data class Bell(val id: String, val at: Long, val text: String, val ring: Boolean, val write: Boolean, val repeat: String, val clock: String = "", val dom: Int = 0) {
+  fun json() = JSONObject().put("id", id).put("at", at).put("text", text).put("ring", ring).put("write", write).put("repeat", repeat).apply { if (clock.isNotEmpty()) put("clock", clock); if (dom > 0) put("dom", dom) }
+  /** The wall-clock time it keeps (Repeats): the one it was set with, or for older reminders the time it shows now. */
+  private fun local(z: ZoneId) = runCatching { LocalTime.parse(clock) }.getOrNull() ?: Instant.ofEpochMilli(at).atZone(z).toLocalTime()
+  private fun day(z: ZoneId) = if (dom > 0) dom else Instant.ofEpochMilli(at).atZone(z).dayOfMonth
+  fun next(now: Long): Bell? { if (!Repeats.repeats(repeat)) return null; val z = ZoneId.systemDefault()
+    val t = Repeats.next(repeat, local(z), day(z), Instant.ofEpochMilli(maxOf(at, now)), z) ?: return null; return copy(at = t.toEpochMilli()) }
+  /** After the clock or the time zone changed: the same local time where the phone is now. */
+  fun realigned(now: Long): Bell { if (!Repeats.repeats(repeat)) return this; val z = ZoneId.systemDefault(); return copy(at = Repeats.realign(repeat, local(z), day(z), Instant.ofEpochMilli(at), Instant.ofEpochMilli(now), z).toEpochMilli()) }
+  fun whenWords(lang: String = "en"): String { val d = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()); if (Repeats.repeats(repeat)) return Repeats.words(repeat, d, lang, day(ZoneId.systemDefault()))
+    val n = Duration.between(LocalDate.now().atStartOfDay(ZoneId.systemDefault()), d).toDays(); val h = d.format(DateTimeFormatter.ofPattern("HH:mm"))
+    return (when { n == 0L -> "Today"; n == 1L -> "Tomorrow"; else -> d.format(DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH)) }) + ", $h" }
+  companion object { fun of(o: JSONObject) = Bell(o.getString("id"), o.getLong("at"), o.getString("text"), o.optBoolean("ring"), o.optBoolean("write", true), o.optString("repeat", "none"), o.optString("clock"), o.optInt("dom")) }
 }
 object Bells {
   var all by mutableStateOf<List<Bell>>(emptyList()); private set
@@ -35,7 +42,7 @@ object Bells {
   fun drop(id: String) { am.cancel(go(id)); keep(all.filter { it.id != id }); hush(id); tell() }
   fun wipe() { all.forEach { am.cancel(go(it.id)) }; keep(emptyList()) }
   /** After a restart, an update or a changed clock. Anything that came due meanwhile is told right away, quietly. */
-  fun plan() { load(); all.forEach(::arm) }          // one that is already due goes off at once
+  fun plan() { load(); val now = System.currentTimeMillis(); val moved = all.map { it.realigned(now) }; if (moved != all) keep(moved); all.forEach(::arm) }          // one that is already due goes off at once
   /** The agent hears what really stands on the phone, not what it hopes. */
   /** After Just Pip, the agent hears again what stands on the phone. */
   fun sync() = tell()

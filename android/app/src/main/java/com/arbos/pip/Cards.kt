@@ -48,6 +48,8 @@ class CardData(val raw: JSONObject) {
   val acts = list("actions").map { (it as JSONArray).run { Act(getString(0), getString(1)) } }.filterNot { CardRules.onlySeen(it.label) }
   val waits get() = acts.isNotEmpty() || layout == "choose"
   private val bits = runCatching { android.util.Base64.decode(s("art"), 0) }.getOrNull()?.takeIf { it.size == 72 }
+  /** Whether the card has a picture for his lights at all (a watch or the morning note has none: his face stays). */
+  val drawn get() = bits != null
   fun lit(x: Int, y: Int): Boolean { if (bits == null || x !in 0..23 || y !in 0..23) return false; val n = y * 24 + x; return (bits[n shr 3].toInt() shr (7 - (n and 7))) and 1 == 1 }
   private fun list(k: String): List<Any> = raw.optJSONArray(k)?.let { a -> List(a.length()) { a.get(it) } } ?: emptyList()
   companion object { private val examples by lazy { runCatching { JSONArray(Store.app.assets.open("gallery.json").bufferedReader().readText()).let { a -> List(a.length()) { CardData(a.getJSONObject(it)) } } }.getOrDefault(emptyList()) }; fun gallery() = examples }
@@ -160,7 +162,7 @@ fun holdWords(label: String): String { val first = label.trim().substringBefore(
     if (Brain.demo == null && m.done == null && Brain.log.any { it.id == m.id }) PinCard(m, s)
     BasicText(c.title, Modifier.semantics { heading(); liveRegion = if (open) LiveRegionMode.Assertive else LiveRegionMode.Polite }, s.t(if (c.title.length < 22) 36 else if (c.title.length < 48) 30 else 24, 700, lh = 1.08f)); if (c.subtitle.isNotEmpty()) BasicText(c.subtitle, Modifier.padding(top = 4.dp), s.t(17, 700)); Spacer(Modifier.height(if (c.layout in setOf("choose", "letter", "note")) 10.dp else 16.dp))
     if (c.body.isNotEmpty() && c.layout != "letter") { BasicText(rich(c.body), style = s.t(22, 700, lh = 1.22f)); Spacer(Modifier.height(14.dp)) }
-    when (c.layout) { "ticket" -> Ticket(c, s); "receipt" -> Receipt(c, s); "letter" -> Letter(c, s) { readEnd = true }; "date" -> Day(c, s); "track" -> Track(c, s); "number" -> Number(c, s); "dial" -> Dial(c, s, v) { v = it }; "timer" -> Timer(c, s, m.at); "file" -> Sheet(c, s); "person" -> Face(c, s); "exact" -> ExactCard(c, s)
+    when (c.layout) { "ticket" -> Ticket(c, s); "receipt" -> Receipt(c, s); "letter" -> Letter(c, s) { readEnd = true }; "date" -> Day(c, s); "track" -> Track(c, s); "number" -> Number(c, s); "dial" -> Dial(c, s, v) { v = it }; "timer" -> Timer(c, s, m.at); "file" -> Sheet(c, s); "person" -> Face(c, s); "exact" -> ExactCard(c, s); "watch" -> WatchArt.CardView(c, s); "morning" -> c.raw.optJSONObject("morning")?.let { WatchArt.Morning(it, s) }
       "list" -> Items(m, c, s, ticks, open)
       "choose" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { c.items.forEach { x -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).border(2.dp, s.ink, RoundedCornerShape(9.dp)).clickable(open, role = Role.Button) { answer(Act(x.label, "main")) }.heightIn(min = 60.dp).padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { BasicText(x.label, style = s.t(20, 800, lh = 1.15f)); if (x.detail.isNotEmpty()) BasicText(x.detail, style = s.t(15)) }; if (x.note.isNotEmpty()) BasicText(x.note, Modifier.padding(start = 10.dp), s.big(24)) } } } }
     if (c.rows.isNotEmpty() && c.layout !in listOf("ticket", "receipt", "file", "person", "exact")) { Spacer(Modifier.height(14.dp)); Rows(c.rows, s) }

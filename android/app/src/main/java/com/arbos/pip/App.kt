@@ -87,8 +87,8 @@ private val MIC = listOf("000111000", "000111000", "000111000", "010111010", "01
   val count = if (f) v.length else -1
   LaunchedEffect(count) { Brain.typing(count) }
   DisposableEffect(Unit) { onDispose { if (f) Brain.typing(-1) } }
-  Column { if (h != null) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.ink, Edge).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) { BasicText(h.name, Modifier.weight(1f), s.t(16, 700), maxLines = 1, overflow = TextOverflow.Ellipsis); BasicText("Spit it out", Modifier.clickable(role = Role.Button) { h.file?.delete(); Brain.held = null; Brain.rest() }.padding(14.dp), s.t(16, 700)) }
-    Row(verticalAlignment = Alignment.CenterVertically) { if (h == null && v.isEmpty()) Pixels(PLUS, "Add a photo", s.ink, Modifier.offset(x = (-14).dp), f = photo)
+  Column { if (h != null && Minds.isOwn) HeldThing(h, s) { h.file?.delete(); Brain.held = null; Brain.rest() } else if (h != null) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.ink, Edge).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) { BasicText(h.name, Modifier.weight(1f), s.t(16, 700), maxLines = 1, overflow = TextOverflow.Ellipsis); BasicText("Spit it out", Modifier.clickable(role = Role.Button) { h.file?.delete(); Brain.held = null; Brain.rest() }.padding(14.dp), s.t(16, 700)) }
+    Row(verticalAlignment = Alignment.CenterVertically) { if (h == null && v.isEmpty()) Pixels(PLUS, if (Minds.isOwn) "Show me something" else "Add a photo", s.ink, Modifier.offset(x = (-14).dp), f = photo)
       Field(v, { v = it }, if (h != null) "What should I do with it?" else "Talk to Pip", s, Modifier.weight(1f).focusRequester(fr), { f = it }) { send() }
       // the same 52 dp place for both, so nothing moves when Send comes
       if (v.isNotBlank() || h != null) Pixels(SEND, "Send", s.ink, Modifier.offset(x = 14.dp)) { send() } else Pixels(MIC, "Talk", s.ink, Modifier.offset(x = 14.dp)) { fm.clearFocus(); talk(false) } } } }
@@ -286,7 +286,8 @@ private fun stateOf(p: Page, snags: Int, looked: String): String { val clock = {
     Page.LOOK -> Hues[Brain.hue].first + (if (Colours.follow && Brain.hue != Colours.BLACK) ", follows phone" else "") + if (Brain.sounds) ", sounds on" else ", sounds off"
     Page.BACKGROUND -> "Home screen and background"
     Page.REACH -> inWay
-    Page.BELLS -> Bells.all.firstOrNull()?.run { whenWords() + ": " + text } ?: "Nothing planned"
+    Page.BELLS -> if (Jobs.on) listOfNotNull(Jobs.morning.takeIf { it.on }?.let { "Morning note ${it.at}" }, Bells.all.size.takeIf { it > 0 }?.let { count(it, "reminder", "reminders") }, Jobs.watches.count { it.on }.takeIf { it > 0 }?.let { "watching ${count(it, "thing", "things")}" }).joinToString(", ").replaceFirstChar { it.uppercase() }.ifEmpty { "Nothing planned" }
+      else Bells.all.firstOrNull()?.run { whenWords() + ": " + text } ?: "Nothing planned"
     Page.HANDS -> hands()
     Page.KEPT -> if (Heart.kept.isEmpty()) "Nothing yet" else count(Heart.kept.size, "thing we did", "things we did")
     Page.MADE -> if (Kept.empty) "Nothing yet" else made.joinToString(", ").ifEmpty { "Our pace and the sand" }
@@ -318,7 +319,7 @@ private fun stateOf(p: Page, snags: Int, looked: String): String { val clock = {
               Entry("What's new", "Pip ${BuildConfig.VERSION_NAME}", Glyphs.NOTE, s) { b(Hap.CONTEXT_CLICK); news = true } }
             else -> {} }
           Spacer(Modifier.height(Gap.s)) }
-        else when (at) { Page.BELLS -> BellsPage(s); Page.CHARACTER -> CharacterPage(s); Page.FIRST -> FirstPage(s); Page.REACH -> ReachPage(s); Page.KEPT -> KeptPage(s); Page.MADE -> MadePage(s); Page.LOOK -> LookPage(s); Page.BACKGROUND -> BackgroundPage(s)
+        else when (at) { Page.BELLS -> RemindersPage(s); Page.CHARACTER -> CharacterPage(s); Page.FIRST -> FirstPage(s); Page.REACH -> ReachPage(s); Page.KEPT -> KeptPage(s); Page.MADE -> MadePage(s); Page.LOOK -> LookPage(s); Page.BACKGROUND -> BackgroundPage(s)
           Page.COMPUTER -> MindPage(s, close); Page.HANDS -> HandsPage(s); Page.SERVICE -> ServicePage(service, s); Page.UPDATES -> UpdatesPage(s, looked) { looked = it }; else -> {} }
         WayOut(BACK, "Back", s) { page = Menu.back(at) } } } } }
 
