@@ -6,7 +6,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.Calendar
 
-enum class Mood { IDLE, LISTEN, HEAR, THINK, SPEAK, ASK, GLAD, SHRUG, SLEEP, POKED, DIZZY, WORRY, PURR, EAT, LIFT, TOUR, PLAY }
+enum class Mood { IDLE, LISTEN, HEAR, THINK, SPEAK, ASK, GLAD, SHRUG, SLEEP, POKED, DIZZY, WORRY, PURR, EAT, LIFT, TOUR, PLAY, PEEK }
 class Held(val name: String, val mime: String?, val file: File?, val text: String?, val print: String? = null, val secs: Int = 0)
 sealed interface Pairing { data class Confirm(val secret: ByteArray, val relay: String) : Pairing; data object Working : Pairing; data class Failed(val why: String) : Pairing }
 
@@ -68,7 +68,7 @@ object Brain {
 
   fun wake() { if (log.isEmpty()) { log.addAll(Store.load()); mend() }; Minds.load(); NotificationOptions.load(); Lapse.sweep(); Colours.start(); paired = Store.device != null || Minds.isOwn; Store.prefs.run { reach = getString("reach", "normal")!!; quiet = getBoolean("quiet", true); from = getInt("from", 22); to = getInt("to", 8); own = if (Minds.isOwn) true else getBoolean("own", true); temper = getString("temper", "pip")!!; you = getString("you", "")!!; halfHush = getLong("halfHush", 0) }; nameHost(); Heart.load(); Heart.loadKept(); shown = log.lastOrNull { !it.mine && it.ask == null && !it.open && it.done != "Seen" }?.id; rest(); if (!Welcome.active) Meet.load() }
   val night get() = Calendar.getInstance().get(Calendar.HOUR_OF_DAY).let { it >= 23 || it < 6 }
-  private val calmMoods = listOf(Mood.IDLE, Mood.SLEEP, Mood.POKED, Mood.GLAD, Mood.DIZZY, Mood.WORRY, Mood.LIFT, Mood.EAT, Mood.PURR, Mood.SHRUG, Mood.PLAY)
+  private val calmMoods = listOf(Mood.IDLE, Mood.PEEK, Mood.SLEEP, Mood.POKED, Mood.GLAD, Mood.DIZZY, Mood.WORRY, Mood.LIFT, Mood.EAT, Mood.PURR, Mood.SHRUG, Mood.PLAY)
   fun rest() { charge = 0f
     mood = when { mood == Mood.HEAR && Voice.on -> Mood.HEAR; ask != null -> Mood.ASK; busy -> Mood.THINK; typed >= 0 -> Mood.LISTEN; else -> Mood.IDLE }
     status = when { Minds.isOwn -> if (busy) "Thinking" else "Here"; !paired -> "Pip"; Meet.on -> "Nice to meet you"; ask != null -> "Waiting for you"; busy -> "Working on it"; !linked || online != true -> computerLine; night -> "Up late, are we"; else -> if (temper == "pip") Heart.line() else "Here" }; Heart.drift() }
@@ -203,10 +203,10 @@ object Brain {
 
   // ---- what goes out
   const val SHOW = "Show me what you can do"
-  fun tell(raw: String, print: String? = null, secs: Int = 0) { if (raw == SHOW) return showOff(); if (held == null && Singing.request(raw.trim())) { typed = -1; return }; Hands.resume(); val h = held; if (Minds.isOwn && h?.file != null) { held = null; jot("I can only read words for now. Your file stayed on this phone."); return }; val t = listOfNotNull(raw.trim().ifEmpty { null }, h?.text).joinToString("\n"); if (t.isEmpty() && h?.file == null) return
+  fun tell(raw: String, print: String? = null, secs: Int = 0) { if (raw == SHOW) return showOff(); if (held == null && Singing.request(raw.trim())) { typed = -1; return }; Hands.resume(); val h = held; if (Minds.isOwn && h?.file != null && !Eyes.can(h)) { held = null; jot(Eyes.rules.said(Minds.lang ?: "en", "cannot")); return }; val t = listOfNotNull(raw.trim().ifEmpty { null }, h?.text).joinToString("\n"); if (t.isEmpty() && h?.file == null) return
     if (Meet.on) Meet.end(quiet = true); if (print != null) Tips.used("voice"); if (h?.file != null) Tips.used(if (h.print == null) "photo" else "voice"); focus = null
     val id = Seal.id(); val o = JSONObject().put("k", "say").put("text", t).put("feel", Heart.feel); if (h?.file != null) o.put("files", org.json.JSONArray().put(Link.sendFile(h.file, h.name, h.mime ?: "application/octet-stream")))
-    held = null; typed = -1; queue.clear(); reveal?.cancel(); words = 9999; put(Msg(id, true, t, file = h?.file?.path, name = h?.name, mime = h?.mime, print = h?.print ?: print, secs = h?.secs ?: secs)); if (Minds.isOwn) { OwnMind.tell(t); return } else Link.send(o, id)
+    held = null; typed = -1; queue.clear(); reveal?.cancel(); words = 9999; put(Msg(id, true, t, file = h?.file?.path, name = h?.name, mime = h?.mime, print = h?.print ?: print, secs = h?.secs ?: secs)); if (Minds.isOwn) { OwnMind.tell(t, h); return } else Link.send(o, id)
     if (paired && online != false) work(true) else rest() }
   fun answer(m: Msg, value: Any, label: String) { val q = m.ask ?: return; if (m.done != null) return; charge = 0f; put(m.copy(done = label)); Notes.clear(m)
     Link.send(JSONObject().put("k", "answer").put("ref", q.ref).put("value", if (value is List<*>) org.json.JSONArray(value) else value))

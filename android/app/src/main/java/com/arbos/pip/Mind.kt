@@ -25,7 +25,7 @@ object OwnMind : Mind {
   private val historyFile get() = java.io.File(Store.app.filesDir, "own-history.json")
   private fun history() = runCatching { forgetWeb(JSONArray(historyFile.readText())) }.getOrElse { JSONArray() }
   /** Persist a scrubbed COPY at every checkpoint, not just at the end; the in-memory turn still needs the passages. */
-  fun diskHistory(messages: JSONArray) = forgetWeb(JSONArray(messages.toString()))
+  fun diskHistory(messages: JSONArray) = Eyes.rules.settle(forgetWeb(JSONArray(messages.toString())), null) // never picture data on disk
   private fun keepHistory(messages: JSONArray) { val to = historyFile; val tmp = java.io.File(to.parentFile, "own-history.tmp")
     tmp.writeText(diskHistory(messages).toString()); check(tmp.renameTo(to)) }
   /** Also remove results left by an interrupted older build, without needing a network request. */
@@ -36,8 +36,8 @@ object OwnMind : Mind {
   /** Runs [block] only while no conversation turn is under way, and holds the next one back until it ends; null if one was. */
   suspend fun <T> alone(block: suspend () -> T): T? { if (!gate.tryLock()) return null; try { return block() } finally { gate.unlock() } }
   /** What Pip wrote first goes into the history too, so a plain "yes, do that" afterwards makes sense. Call it inside [alone]. */
-  fun wroteFirst(words: String, at: java.time.ZonedDateTime) { val m = history()
-    m.put(block("user", JSONArray().put(text("<phone>${at.format(java.time.format.DateTimeFormatter.ofPattern("EEEE HH:mm", java.util.Locale.ENGLISH))}: nobody asked; you looked in and wrote first.</phone>")))).put(block("assistant", JSONArray().put(text(words))))
+  fun wroteFirst(words: String, at: java.time.ZonedDateTime, why: String = "nobody asked; you looked in and wrote first") { val m = history()
+    m.put(block("user", JSONArray().put(text("<phone>${at.format(java.time.format.DateTimeFormatter.ofPattern("EEEE HH:mm", java.util.Locale.ENGLISH))}: $why.</phone>")))).put(block("assistant", JSONArray().put(text(words))))
     keepHistory(if (m.length() > 32) trimHistory(m, 24) ?: m else m) }
   /**
    * Search results may be kept only as long as an answer needs them (Brave's terms), and pages are not ours to keep either:
@@ -68,9 +68,11 @@ object OwnMind : Mind {
       val before = out.lastOrNull(); if (before != null && before.getString("role") == m.getString("role")) keep.forEach { before.getJSONArray("content").put(it) } else out += block(m.getString("role"), JSONArray(keep))
       if (m.getString("role") == "user" && keep.any { it.optString("type") == "text" }) question = out.last() }
     return JSONArray(out) }
-  override fun tell(text: String) {
+  override fun tell(text: String) = tell(text, null)
+  /** [held]: a photo, PDF or text file they chose to send with these words (Eyes). */
+  fun tell(text: String, held: Held?) {
     val job = Brain.scope.launch(start = CoroutineStart.LAZY) {
-      gate.lock(); var answer: Msg? = null
+      gate.lock(); var answer: Msg? = null; var dim = false
       // Marks a turn in progress. If the app is closed before it ends, Pip says so next time instead of leaving silence.
       Store.prefs.edit().putBoolean("ownPending", true).apply()
       try {
@@ -81,21 +83,33 @@ object OwnMind : Mind {
         // The answer language and the careful topics are decided here, in code, not left to the model.
         Minds.lang = rules.language(text, Minds.lang ?: rules.startLanguage()); Store.prefs.edit().putString("mindLang", Minds.lang).apply()
         val messages = forgetWeb(history()); Web.turn.clear()
-        val tier = if (Drawing.tier(text) == "hard" || rules.careful(text, lastSaid(messages))) "hard" else "everyday"
-        messages.put(block("user", JSONArray().put(text(text)).put(text(rules.phoneBlock(java.time.ZonedDateTime.now(), Minds.lang!!, rules.how(text)).removeSuffix("</phone>") + OwnSelf.mood(Heart.feel) + "</phone>"))))
+        // Eyes: what they showed, made ready on the phone. A refusal (locked, unreadable, not a kind Pip reads) is said plainly.
+        val eyes = held?.let { h -> try { Eyes.ready(h, Minds.lang!!) } catch (e: Eyes.Refused) { Brain.jot(e.words); return@launch } }
+        eyes?.told?.let { Brain.jot(it) }; if (eyes != null) Looking.start(held)
+        val looked = eyes != null || Looking.recent(messages)
+        val tier = if (Drawing.tier(text) == "hard" || rules.careful(text, lastSaid(messages)) || looked && Eyes.rules.risky(text)) "hard" else "everyday"
+        val phone = rules.phoneBlock(java.time.ZonedDateTime.now(), Minds.lang!!, rules.how(text)).removeSuffix("</phone>") + OwnSelf.mood(Heart.feel) + "</phone>"
+        messages.put(block("user", JSONArray().apply { if (text.isNotBlank() || eyes == null) put(text(text)); eyes?.blocks?.forEach { put(it) }; put(text(if (eyes != null) eyes.note + " " + phone else phone)) }))
         val done = mutableListOf<Pair<String, Boolean>>()
         var shown = round(messages, tier, done) ?: return@launch
         // A reply may not claim what the phone didn't do this turn; the model gets one chance to put it right.
         // So may a reply in another language than theirs, which the phone can tell.
+        // what Pip noted from a picture or file is kept instead of it, and never shown
+        var seen: String? = null; Eyes.rules.split(shown).let { (words, s) -> shown = words; seen = s }
         val wrong = rules.wrongClaims(shown, done.filter { it.second }.map { it.first }.toSet()) + (if (rules.offLanguage(shown, Minds.lang!!)) setOf("language") else emptySet())
-        if (wrong.isNotEmpty()) {
-          messages.put(block("user", JSONArray().put(text("<phone>" + rules.recheck(wrong, Minds.lang!!) + " " + rules.phoneBlock(java.time.ZonedDateTime.now(), Minds.lang!!).removePrefix("<phone>")))))
-          round(messages, tier, done)?.takeIf { it.isNotBlank() }?.let { shown = it }
+        // a photo never makes something safe: a reply that sounds so gets one chance to say it again
+        val unsafe = looked && Eyes.rules.safeClaim(shown)
+        if (wrong.isNotEmpty() || unsafe) {
+          val note = listOfNotNull(rules.recheck(wrong, Minds.lang!!).ifBlank { null }, if (unsafe) Eyes.rules.recheck(rules.name(Minds.lang!!)) else null).joinToString(" ")
+          messages.put(block("user", JSONArray().put(text("<phone>" + note + " " + rules.phoneBlock(java.time.ZonedDateTime.now(), Minds.lang!!).removePrefix("<phone>")))))
+          round(messages, tier, done)?.takeIf { it.isNotBlank() }?.let { r -> Eyes.rules.split(r).let { (words, s) -> shown = words; if (seen == null) seen = s } }
         }
         // the pages he used become small links under the answer; their words are not kept
         val (said, links) = Web.sources(shown)
         val id = "own-" + Seal.id(); answer = Msg(id, false, said, card = artThisTurn, links = links.ifEmpty { null }, mood = feltThisTurn)
-        val kept = settleWeb(messages); keepHistory(if (kept.length() > 32) trimHistory(kept, 24) ?: kept else kept); service.refresh()
+        // the picture goes back into his face now, which comes back already with the feeling of the answer
+        if (Looking.lights != null) { dim = Looking.dim; Brain.tone = feltThisTurn ?: ""; Brain.toneAt = System.currentTimeMillis(); Brain.mood = Mood.IDLE }
+        Looking.answered(); val kept = Eyes.rules.settle(settleWeb(messages), seen); keepHistory(if (kept.length() > 32) trimHistory(kept, 24) ?: kept else kept); service.refresh()
       } catch (e: CancellationException) { throw e } catch (e: Exception) {
         val reason = (e as? ThinkingService.Failure)?.reason
         android.util.Log.w("PipThinking", reason ?: e.javaClass.simpleName)
@@ -109,9 +123,14 @@ object OwnMind : Mind {
           null -> if (e is java.io.IOException) Brain.jot("I can't reach the internet just now. Your words are still here. Try again when we're online.") else Brain.jot("Something went wrong on my side. Your words are still here. Please try again.")
           else -> Brain.jot("My thinking place isn't answering just now. Your words are still here. Try again a bit later.")
         }
-      } finally { Store.prefs.edit().remove("ownPending").apply(); gate.unlock(); Brain.mood = Mood.IDLE; Brain.rest()
+      } finally { Looking.stop()
+        // he says it once his face is back from what he looked at
+        if (answer != null && Looking.lights != null) runCatching { withContext(NonCancellable) { Looking.away() } }
+        Store.prefs.edit().remove("ownPending").apply(); gate.unlock(); Brain.mood = Mood.IDLE; Brain.rest()
         // Said aloud, like everything he says: syllable by syllable, with the face of how it feels.
-        answer?.let(Brain::wrote) }
+        answer?.let(Brain::wrote)
+        // too dark or flat to make out: he shrugs once he has said so
+        if (dim) Brain.scope.launch { delay(300); withTimeoutOrNull(60_000) { while (Brain.mood == Mood.SPEAK || Brain.shown == answer?.id && Brain.words < 9999) delay(200) }; delay(500); Brain.feel(Mood.SHRUG, 2200, Brain.status) } }
     }
     jobs += job; job.invokeOnCompletion { jobs -= job }; job.start()
   }
@@ -161,7 +180,7 @@ object OwnMind : Mind {
       }
       "remember" -> { require("note" in keys && keys.all { it in setOf("note", "replaces") }); val note = a.getString("note").also { require(it.isNotBlank() && it.length <= 2000) }
         Minds.remember(note, a.optString("replaces").takeIf { "replaces" in keys }) to true }
-      "remind" -> { require(keys == setOf("when", "text")); val words = a.getString("text").also { require(it.isNotBlank() && it.length <= 2000) }; val at = java.time.OffsetDateTime.parse(a.getString("when")).toInstant().toEpochMilli(); require(at > System.currentTimeMillis()); Bells.set(Bell(Seal.id(), at, words, false, true, "none")); "Reminder set on this phone." to true }
+      "remind", "watch", "morning" -> Jobs.act(call.getString("name"), a)
       else -> "That action is unavailable. Nothing was sent, paid, posted or deleted." to false
     }
   }
@@ -197,7 +216,7 @@ object OwnMind : Mind {
     cancel(); gate.lock()
     try {
       // the service forgets the wake schedule and the phone's push address with the account
-      Looks.forget(); service.deleteAccount(); Store.ownAccount = null; Minds.notes.clear(); Minds.saveNotes(); historyFile.delete()
+      Looks.forget(); Jobs.forget(); service.deleteAccount(); Store.ownAccount = null; Minds.notes.clear(); Minds.saveNotes(); historyFile.delete()
       Store.prefs.edit().remove("trialStart").remove("plan").remove("mindLang").remove("ownPending").remove("serverDays").remove("fairUse").remove("trialExplained").remove("trialTomorrowSeen").apply()
       Brain.log.clear(); Store.save(Brain.log); Brain.shown = null
       if (Store.device != null) { Minds.startAgent(); Store.dropOwnChat(); return }

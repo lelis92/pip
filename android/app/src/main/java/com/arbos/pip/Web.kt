@@ -55,7 +55,7 @@ object Web {
     return t.replace(Regex("[ \t]+([.,;:!?])"), "$1").replace(Regex("[ \t]{2,}"), " ").replace(Regex("\\(\\s*\\)"), "").trim() to out.values.take(4) }
   fun host(u: String) = runCatching { java.net.URI(u).host.removePrefix("www.") }.getOrNull() ?: u
 
-  private suspend fun post(what: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+  internal suspend fun post(what: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
     val a = Store.ownAccount?.let(::JSONObject) ?: throw ThinkingService.Failure("unauthorized")
     val url = BuildConfig.BRAIN_URL.trimEnd('/').also { require(it.startsWith("https://") || (BuildConfig.DEBUG || BuildConfig.LOCAL_BRAIN) && it.startsWith("http://127.0.0.1:")) }
     http.newCall(Request.Builder().url("$url/v1/accounts/${a.getString("id")}/$what").header("Authorization", "Bearer " + a.getString("secret")).post(body.toString().toRequestBody("application/json".toMediaType())).build()).execute().use { r ->

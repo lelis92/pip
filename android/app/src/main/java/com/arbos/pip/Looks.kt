@@ -39,11 +39,13 @@ object Looks {
   private fun alarm() = PendingIntent.getBroadcast(Store.app, 7007, Intent(Store.app, LookAlarm::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
   /** Bring the alarm and the service's wake times in line with the settings. Called on start, settings, switches and clock changes. */
   fun plan() { val am = Store.app.getSystemService(AlarmManager::class.java)
-    if (!on) { am.cancel(alarm()); return }
+    if (!on) { am.cancel(alarm()); Jobs.cancelAlarms(); return }
     val next = rules.next(p, zone, Instant.now()).map { it.toEpochMilli() }
+    // watches and the morning note ride on the same wordless wakes: the service keeps eight times at most
+    val wakes = (next + Jobs.times()).distinct().sorted().take(8)
     // Inexact and allowed while idle: Android may delay it; the gate skips stale looks.
     next.firstOrNull()?.let { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, it, alarm()) } ?: am.cancel(alarm())
-    Brain.scope.launch(Dispatchers.IO) { runCatching { tell(next) } } }
+    Brain.scope.launch(Dispatchers.IO) { runCatching { tell(wakes) } } }
   /** The service wakes the phone at those times with a push that carries no words. Sent only when something changed. */
   private suspend fun tell(times: List<Long>) {
     val token = Link.token ?: return; val sig = token.hashCode().toString() + ":" + times.joinToString(",")
@@ -52,7 +54,7 @@ object Looks {
     prefs.edit().putString("lookWake", sig).putLong("lookWakeAt", System.currentTimeMillis()).apply()
   }
   /** The person went back to their agent: no more looks, and the service stops waking this phone for them. */
-  fun stop() { Store.app.getSystemService(AlarmManager::class.java).cancel(alarm()); val token = Link.token
+  fun stop() { Store.app.getSystemService(AlarmManager::class.java).cancel(alarm()); Jobs.cancelAlarms(); val token = Link.token
     if (Store.ownAccount != null && token != null && prefs.getString("lookWake", "")!!.isNotEmpty()) Brain.scope.launch(Dispatchers.IO) { runCatching { OwnMind.service.wake(token, emptyList()) } }
     prefs.edit().remove("lookWake").remove("lookWakeAt").apply() }
   /** Forget everything: the schedule goes with the account on the service; here the alarm and all look state go. */

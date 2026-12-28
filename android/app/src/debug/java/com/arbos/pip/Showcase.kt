@@ -39,6 +39,8 @@ class Showcase : ComponentActivity() {
           @Composable fun Scrim(c: @Composable () -> Unit) = Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0x99000000))) { Box(Modifier.align(Alignment.BottomCenter)) { c() } }
           when (page) {
             "index" -> Index(s)
+            "watch" -> Watching(s, state)
+            "morning" -> Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(Gap.m)) { MorningShow(s, state) }
             "bar" -> Bar(s)
             "grids" -> Column(Modifier.fillMaxSize().background(sheet.paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(Gap.m)) { Groups(sheet) }
             "icons" -> Column(Modifier.fillMaxSize().background(sheet.paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(Gap.m)) { Icons(sheet) }
@@ -81,3 +83,28 @@ class Showcase : ComponentActivity() {
     Spacer(Modifier.height(200.dp))
     Composer(s, { }, { })
     Composer(s, { }, { }) } }
+
+/** Watching, in every state, through the real chat card (Tailored). state: empty, waiting, found, failed, finished, words, sk; b for the rejected version. */
+@Composable private fun Watching(s: Skin, state: Set<String>) { val sk = "sk" in state
+  val seen = listOf(189.0, 184.0, 184.0, 179.0, 176.0, 176.0, 172.0, 169.0, 166.0, 162.0)
+  val now = System.currentTimeMillis(); val base = WatchRules.Watch("wshow", if (sk) "modrá lampa" else "the blue lamp", "https://shop.example/lamp", null, "below", 150.0, null, "€", 6, now + 20 * 86_400_000L, now - 10 * 86_400_000L, if (sk) "sk" else "en", now, "162", null, 0, emptyList(), "on", 10, 1, now, seen)
+  val (w, kind) = when { "found" in state -> base.copy(value = "149", seen = seen + listOf(158.0, 149.0), state = "met", checks = 12) to "met"
+    "failed" in state -> base.copy(state = "stuck", fails = 3, checks = 13) to "stuck"
+    "finished" in state -> base.copy(value = "157", seen = listOf(166.0, 164.0, 165.0, 161.0, 159.0, 162.0, 160.0, 158.0, 161.0, 157.0, 159.0, 157.0, 158.0, 157.0), state = "ended", checks = 14) to "ended"
+    "words" in state -> base.copy(what = if (sk) "lístky na koncert" else "concert tickets", cond = "appears", target = null, word = if (sk) "V predaji" else "Tickets on sale", unit = "", value = "yes", seen = emptyList(), state = "met", checks = 9) to "met"
+    "changed" in state -> base.copy(what = if (sk) "lístky na koncert" else "Lumo tickets", cond = "changes", target = null, unit = "", value = if (sk) "V predaji od dnes" else "Tickets on sale now", seen = emptyList(), checks = 6) to "changed"
+    "empty" in state -> base.copy(value = null, seen = emptyList(), checks = 0, cond = "appears", target = null, word = "x", unit = "") to "on"
+    else -> base to "on" }
+  val said = if (kind == "on") (if (sk) "Sledujem: ${w.what}." else "Watching ${w.what} for you.") else WatchRules.message(kind, w, w.lang)
+  val m = Msg("show-" + kind, false, said, card = CardData(WatchArt.card(w, kind, said)))
+  Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(Gap.l)) {
+    if ("b" in state) { BasicText(w.what, style = s.t(36, 700, lh = 1.08f)); WatchArt.BoardB(WatchArt.Board.of(w).copy(moment = kind), s, w.lang) }
+    else if ("empty" in state) { BasicText("Reminders", style = s.page()); WatchArt.Line(WatchArt.Board("appears", null, "", emptyList(), "on", null, null, 0, "on"), s, small = true); BasicText("Nothing planned or watched. Ask me, and I'll keep it here.", style = s.line()) }
+    else Tailored(m, m.card!!, s) } }
+
+@Composable private fun MorningShow(s: Skin, state: Set<String>) { val sk = "sk" in state; val z = java.time.ZonedDateTime.now().withHour(7).withMinute(30)
+  val rem = if ("free" in state) emptyList() else listOf(z.withHour(9).withMinute(0) to (if (sk) "vyniesť smeti" else "put the bins out"), z.withHour(18).withMinute(0) to (if (sk) "zavolať mame" else "call Mum"))
+  val day = MorningRules.Day("Sam", rem, null, null, listOf("the blue lamp"))
+  val text = if ("plain" in state || true) MorningRules.plain(day, if (sk) "sk" else "en") else ""
+  val m = Msg("show-morning", false, text, card = CardData(WatchArt.morningCard(day, z, if (sk) "sk" else "en", text)))
+  Tailored(m, m.card!!, s) }

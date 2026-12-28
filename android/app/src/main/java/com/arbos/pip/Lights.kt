@@ -101,7 +101,8 @@ class LightFace {
     when (m) { "drive" -> { hop[0] = -34 * a + 40 * o; hop[1] = if (calm) 0f else if (sin(t * 11) > .82f) -1f else 0f }; "fly" -> { hop[0] = -30 * a + 38 * o; hop[1] = 16 * a - 26 * o + bob * .8f; hop[3] = -.18f * a - .12f * o }; "rise" -> { hop[0] = 0f; hop[1] = 28 * a - 32 * o + bob * .7f }
       "drop" -> { val q = min(e, 1f); hop[0] = 0f; hop[1] = -28 * (1 - q).pow(2) * abs(cos(q * 7.5f)) + 32 * o }; "stamp" -> { hop[0] = 0f; hop[1] = 0f; hop[2] = 1 + 1.5f * a - .9f * min(1f, o) ; hop[3] = .3f * a }; "burst" -> { hop[0] = 0f; hop[1] = 0f; hop[2] = max(.05f, i * (1 + .05f * bob) + 2.4f * o) }
       "spin" -> { hop[0] = 0f; hop[1] = 0f; hop[2] = max(.05f, i); hop[3] = -6.283f * a + 6.283f * o }; else -> { hop[1] = 28 * o; hop[0] = if (calm) 0f else { val k = (t * .55f).mod(1f); (if (k < .22f) sin(t * 46) * 1.4f else 0f) + 6 * a * sin(e * 26) } } } }
-  private fun picture(t: Float, dt: Float) { val c = Brain.scene ?: Brain.memory; if (c !== scene) { scene = c; if (c != null) { sceneAt = t; leftAt = -99f } }
+  // a card with nothing to draw (a watch, the morning note) leaves his face, never a blank grid
+  private fun picture(t: Float, dt: Float) { val c = (Brain.scene ?: Brain.memory)?.takeIf { it.drawn }; if (c !== scene) { scene = c; if (c != null) { sceneAt = t; leftAt = -99f } }
     if (Brain.leaving != leave) { leave = Brain.leaving; leftAt = t }
     val age = t - sceneAt; val out = t - leftAt; val turn = (age - 4.6f).mod(8.2f); val want = if (scene == null || out > .75f && leftAt > 0 || Brain.mood in listOf(Mood.PLAY, Mood.POKED, Mood.DIZZY, Mood.PURR, Mood.HEAR, Mood.LISTEN, Mood.THINK) || leftAt < 0 && Brain.charge < .01f && age > 4.6f && turn < 2.8f) 0f else 1f
     art += (want - art) * (1 - exp(-dt * 7f)); scene?.let { pose(it.motion, if (leftAt > 0) (if (Brain.refused) 1f else 1 + out / .75f) else min(1f, age / .95f), t); if (leftAt < 0 && Brain.charge > .01f && !Brain.calm) { hop[0] += Brain.charge * 1.3f * sin(t * 47); hop[1] += Brain.charge * sin(t * 39) } } }
@@ -186,6 +187,8 @@ class LightFace {
       Mood.WORRY -> Pose(lx = 3.6f * sin(t * .7f), ly = 1.2f, lid = .26f, slope = -.38f, mw = 2.8f, curve = -1.1f, brow = 1f, bL = .5f, bR = .5f, y = .6f)
       Mood.PURR -> Pose(hL = .5f, hR = .5f, joy = .85f, mw = 4.2f, curve = 2.1f, x = .16f * sin(t * 60), y = .5f + .4f * sin(t * 3.9f), tilt = .07f * sin(t * 1.9f))
       Mood.EAT -> { val c = abs(sin(t * 9.2f)); Pose(ly = 1.4f, hL = 2.6f, hR = 2.6f, joy = .35f, mw = 3.4f + .8f * c, curve = .6f, open = 2.1f * c, y = .5f * c) }
+      // keeping an eye out: a slow look aside, one eye a little wider, then back (Jobs.glance)
+      Mood.PEEK -> { val k = if (Brain.calm) 1f else (t * .9f).coerceAtMost(1f); Pose(lx = 4.6f * k, ly = -.8f * k, hL = 3.3f, hR = 3.9f, w = 2.6f, mw = 2.2f, curve = .5f, brow = 1f, bL = .2f, bR = .9f * k, tilt = .05f * k) }
       Mood.LIFT -> Pose(ly = -2.2f, hL = 4.1f, hR = 4.1f, w = 2.7f, mw = 3f, curve = 1.6f, open = .5f, brow = 1f, bL = 1.2f, bR = 1.2f, y = -.7f)
       Mood.GLAD -> Pose(joy = 1f, mw = 5.2f, curve = 2.4f, open = .7f + .3f * sin(t * 5), y = -.7f * abs(sin(t * 4.2f)), tilt = .06f * sin(t * 2.1f))
       Mood.SHRUG -> Pose(lid = .42f, mw = 3.2f, curve = -.2f, mx = 1.2f, brow = 1f, bL = .9f, bR = .9f, tilt = .07f, lx = 2.2f)
@@ -280,6 +283,8 @@ class LightFace {
       val rd = hypot(i - rp.x, j - rp.y); val ring = if (rr in 0f..44f) .55f * exp(-((rd - rr) * .55f).pow(2)) * (1 - rr / 44f) else 0f
       var work = 0f; if (!preview && Brain.mood == Mood.THINK && i in 0 until COLS && j == ROWS - 1) { val q = (i - t * 15f).mod(COLS.toFloat()); work = sat(1 - q / 10f) }
       if (!preview && Brain.mood == Mood.ASK && Brain.charge > .01f && i in 0 until COLS && j in ROWS - 2 until ROWS) work = if (i < Brain.charge * COLS) 1f else work
+      // showing Pip something: what he looks at becomes his lights (Looking.kt); his face comes back with the answer
+      if (!preview && wallpaper == null && Looking.lights != null && i in 0 until COLS && j in 0 until ROWS) { f = Looking.blend(i, j, t, f, rnd(j, i)); work = 0f }
       out[row * width + col] = max(max(f, amb + ring), work).coerceIn(0f, 1f)
     }
   }

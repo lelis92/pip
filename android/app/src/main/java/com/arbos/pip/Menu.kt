@@ -33,7 +33,7 @@ internal object Menu {
     "Colour" to Page.LOOK, "Follow my phone" to Page.LOOK, "Sounds" to Page.LOOK, "Music" to Page.LOOK, "Vibration" to Page.LOOK, "Send voice messages" to Page.LOOK, "Movement" to Page.LOOK, "Dance to music" to Page.LOOK,
     "Put me on the home screen" to Page.BACKGROUND, "Make me your background" to Page.BACKGROUND, "Where I go" to Page.BACKGROUND,
     "Cards in notifications" to Page.REACH, "When I tap one" to Page.REACH, "Things in the way" to Page.REACH,
-    "Reminders" to Page.BELLS, "Cancel a reminder" to Page.BELLS,
+    "Reminders" to Page.BELLS, "Cancel a reminder" to Page.BELLS, "Change a reminder" to Page.BELLS, "Morning note" to Page.BELLS, "Watching" to Page.BELLS, "Stop watching" to Page.BELLS,
     "Abilities on this phone" to Page.HANDS, "Switch an ability on" to Page.HANDS, "Choose me as assistant" to Page.HANDS, "Open my App info" to Page.HANDS,
     "Gmail" to Page.CAN, "Google Calendar" to Page.CAN, "Connect" to Page.CAN, "Only look or Look and do" to Page.SERVICE, "Disconnect" to Page.SERVICE, "Add another account" to Page.SERVICE, "Connect again" to Page.SERVICE,
     "Cards I can show" to Page.CAN,

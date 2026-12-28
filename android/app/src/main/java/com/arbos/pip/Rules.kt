@@ -56,7 +56,7 @@ class Rules(json: String) {
    */
   fun shown(final: String, held: List<String>, allOk: Boolean, lang: String) = final.ifBlank { if (held.isNotEmpty() && allOk) held.joinToString(" ") else fallback(lang, "failed") }
   /** Claims in [text] that the phone's successful actions this turn ([happened]: tool names, "phone:time" for alarms, timers and calendar) don't back. */
-  fun wrongClaims(text: String, happened: Set<String>) = claims(text).filterNot { kind -> when (kind) { "remind" -> "remind" in happened || "phone:time" in happened; "remember" -> "remember" in happened; else -> "phone" in happened } }.toSet()
+  fun wrongClaims(text: String, happened: Set<String>) = claims(text).filterNot { kind -> when (kind) { "remind" -> "remind" in happened || "phone:time" in happened || "watch" in happened || "morning" in happened; "remember" -> "remember" in happened; else -> "phone" in happened } }.toSet()
   fun name(lang: String): String = langs.optJSONObject(lang)?.getString("name") ?: "English"
   fun fallback(lang: String, kind: String): String = (o.getJSONObject("fallback").optJSONObject(lang) ?: o.getJSONObject("fallback").getJSONObject("en")).getString(kind)
   fun recheck(kinds: Collection<String>, lang: String = "en") = kinds.sorted().joinToString(" ") { o.getJSONObject("recheck").getString(it).replace("{lang}", name(lang)) }
