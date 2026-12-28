@@ -11,7 +11,7 @@ import java.util.concurrent.TimeUnit
 /** Protocol v1.2. The endpoint is build-owned; no provider credentials ever enter the app. */
 class ThinkingService {
   private val http = OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(45, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS).build()
-  private val url get() = BuildConfig.BRAIN_URL.trimEnd('/').also { require(it.startsWith("https://") || BuildConfig.DEBUG && it.startsWith("http://127.0.0.1:")) { "Thinking isn't ready in this build." } }
+  private val url get() = BuildConfig.BRAIN_URL.trimEnd('/').also { require(it.startsWith("https://") || (BuildConfig.DEBUG || BuildConfig.LOCAL_BRAIN) && it.startsWith("http://127.0.0.1:")) { "Thinking isn't ready in this build." } }
   class Failure(val reason: String) : IOException(reason)
   private fun account() = Store.ownAccount?.let(::JSONObject)
   private fun request(method: String, path: String, body: JSONObject? = null, auth: Boolean = true): Response {
@@ -60,23 +60,38 @@ class ThinkingService {
     // Too long a chat for one request: leave out the oldest part, starting again at something they said, never mid-tool.
     var kept = messages
     while (body.put("messages", kept).toString().toByteArray().size > 24000) { kept = trimHistory(kept, kept.length() - 2) ?: throw Failure("input_too_large") }
+    request("POST", "/v1/accounts/${account()!!.getString("id")}/think", body).use { r -> read(r) }
+  }
+  /** The stream of one call: its text and complete tool calls, only after one final, successful done. */
+  private fun read(r: Response): Pair<String, List<JSONObject>> {
     val calls = mutableListOf<JSONObject>(); var text = ""; var done = false
-    request("POST", "/v1/accounts/${account()!!.getString("id")}/think", body).use { r ->
-      r.body.charStream().buffered().useLines { lines -> for (line in lines) {
-        if (line.isBlank()) continue
-        if (done || line.length > 50000) throw Failure("provider_stream")
-        val o = JSONObject(line)
-        when (o.getString("type")) {
-          "text" -> text += o.getString("text")
-          "tool_call" -> { if (calls.size >= 16) throw Failure("provider_stream"); calls.add(o) }
-          "done" -> { if (o.getString("reason") !in listOf("stop", "tool_calls")) throw Failure("provider_stream"); done = true }
-          // The service ends a failed call with one error line: busy (try later), blocked (the AI company's filter said no), or broken.
-          "error" -> throw Failure(o.optString("reason").takeIf { it in setOf("provider_busy", "blocked", "provider_error") } ?: "provider_stream")
-          else -> throw Failure("provider_stream")
-        }
-      } }
-    }
+    r.body.charStream().buffered().useLines { lines -> for (line in lines) {
+      if (line.isBlank()) continue
+      if (done || line.length > 50000) throw Failure("provider_stream")
+      val o = JSONObject(line)
+      when (o.getString("type")) {
+        "text" -> text += o.getString("text")
+        "tool_call" -> { if (calls.size >= 16) throw Failure("provider_stream"); calls.add(o) }
+        "done" -> { if (o.getString("reason") !in listOf("stop", "tool_calls")) throw Failure("provider_stream"); done = true }
+        // The service ends a failed call with one error line: busy (try later), blocked (the AI company's filter said no), or broken.
+        "error" -> throw Failure(o.optString("reason").takeIf { it in setOf("provider_busy", "blocked", "provider_error") } ?: "provider_stream")
+        else -> throw Failure("provider_stream")
+      }
+    } }
     if (!done) throw Failure("provider_stream")
-    text to calls
+    return text to calls
+  }
+  /**
+   * One look (protocol v1.3, writing first): everyday thinking with no tools at all, so nothing can be set, sent or changed,
+   * paid from the look's own small daily share on the service. Returns the words; a tool call would be refused anyway.
+   */
+  suspend fun look(system: String, words: String): String = withContext(Dispatchers.IO) {
+    val body = JSONObject().put("tier", "everyday").put("purpose", "look").put("system", system).put("tools", JSONArray())
+      .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", JSONArray().put(JSONObject().put("type", "text").put("text", words)))))
+    request("POST", "/v1/accounts/${account()!!.getString("id")}/think", body).use { r -> read(r).let { (t, calls) -> if (calls.isNotEmpty()) throw Failure("provider_stream"); t } }
+  }
+  /** Tells the service when to wake this phone (UTC milliseconds, at most eight within seven days). An empty list cancels. */
+  suspend fun wake(token: String, times: List<Long>) = withContext(Dispatchers.IO) {
+    request("PUT", "/v1/accounts/${account()!!.getString("id")}/wake", JSONObject().put("token", token).put("times", JSONArray(times))).close()
   }
 }
