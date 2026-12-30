@@ -135,14 +135,14 @@ object Jobs {
   /** The found moment in his face: glad, once he has said what he found (a feeling can't cut into his speaking). */
   private fun cheer(lang: String?) = Brain.scope.launch { delay(900); withTimeoutOrNull(30_000) { while (Brain.mood == Mood.SPEAK || Brain.words < 9999) delay(200) }; delay(300)
     if (Brain.front) Brain.feel(Mood.GLAD, 3200, if (lang == "sk") "Našiel som to!" else "Found it!") }
-  /** Rarely and gently, when he opens the app and something is being watched: Pip glances aside for a moment. */
+  /** What he found while the app was closed, not yet cheered for. */
+  private fun found(now: Long) = Brain.log.lastOrNull { !it.mine }?.takeIf { it.id.startsWith("watch-") && "-met-" in it.id && prefs.getString("cheered", "") != it.id && now - it.at < 86_400_000L }
+  /** Whether opening the app now brings a cheer for something found: then no scene of his own starts. */
+  fun cheering() = on && found(System.currentTimeMillis()) != null
+  /** When he opens the app: he found something while it was closed, and the moment is still his, once. Keeping an eye
+   *  out on other openings is the lenses scene (Life.kt), at most every four hours. */
   fun glance() { if (!on) return; val now = System.currentTimeMillis()
-    // he found something while the app was closed: the moment is still his, once, when it opens
-    Brain.log.lastOrNull { !it.mine }?.takeIf { it.id.startsWith("watch-") && "-met-" in it.id && prefs.getString("cheered", "") != it.id && now - it.at < 86_400_000L }?.let { m ->
-      prefs.edit().putString("cheered", m.id).apply(); cheer(Minds.lang); return }
-    val w = watches.firstOrNull { it.on } ?: return
-    if (now - prefs.getLong("glanceAt", 0) < 4 * 3_600_000L) return; prefs.edit().putLong("glanceAt", now).apply()
-    Brain.scope.launch { delay(2400); if (Brain.mood == Mood.IDLE && Brain.front) Brain.feel(Mood.PEEK, 2800, if (w.lang == "sk") "Sledujem: ${w.what}" else "Keeping an eye on ${w.what}") } }
+    found(now)?.let { m -> prefs.edit().putString("cheered", m.id).apply(); cheer(Minds.lang) } }
 
   // ---- asked for in the chat
   private fun tool(name: String, description: String, props: JSONObject, required: List<String>) = JSONObject().put("name", name).put("description", description)

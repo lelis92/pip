@@ -19,12 +19,16 @@ import androidx.compose.ui.unit.*
  * (android/tools/calm-shots.sh).
  *   adb shell am start -n com.arbos.pip/.Showcase --es page LOOK --ei hue 0 --ef scale 1.3
  * page: index, menu, a Page name (PIP, CHARACTER, SERVICE, ...), grids, icons, or a sheet: sheet-connect, sheet-info, sheet-ability, sheet-news.
+ * His own life (Life.kt): page life plays a scene on his real face (--es scene pebbles, pebbles-fall, lenses, reading,
+ *   goodnight, morning); page life-strip draws one as a frame strip of eight moments (--es scene ..., --ez calm true for reduced motion).
  * service: gmail or gcal for SERVICE. state: a comma list of agent, unpaired, data, connected, lost.
  */
 class Showcase : ComponentActivity() {
   override fun onCreate(b: Bundle?) { super.onCreate(b); enableEdgeToEdge(); show() }
   override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); setIntent(i); show() }
-  private fun show() { val i = intent; val page = i.getStringExtra("page") ?: "index"; val state = (i.getStringExtra("state") ?: "").split(",").filter { it.isNotBlank() }.toSet()
+  private fun show() { val i = intent; val page = i.getStringExtra("page") ?: "index"
+    if (page == "life") { Life.demo(i.getStringExtra("scene") ?: "pebbles"); startActivity(android.content.Intent(this, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)); finish(); return }
+    val state = (i.getStringExtra("state") ?: "").split(",").filter { it.isNotBlank() }.toSet()
     Brain.hue = i.getIntExtra("hue", 0).coerceIn(0, Hues.lastIndex); if (Colours.follow) Colours.followPhone(false)
     Brain.paired = "unpaired" !in state; if (Brain.host.isBlank() || Brain.host == "your computer") Brain.host = "the laptop"
     if ("data" in state && Bells.all.none { it.id == "showcase-bell" }) Bells.set(Bell("showcase-bell", System.currentTimeMillis() + 26 * 3_600_000L, "Water the basil", false, true, "none"))
@@ -43,6 +47,7 @@ class Showcase : ComponentActivity() {
             "morning" -> Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(Gap.m)) { MorningShow(s, state) }
             "bar" -> Bar(s)
             "lights" -> LightsBoth(s, i.getStringExtra("pattern") ?: "face")
+            "life-strip" -> LifeStrip(s, i.getStringExtra("scene") ?: "pebbles", i.getBooleanExtra("calm", false))
             "lightcheck" -> LightCheck(s)
             "grids" -> Column(Modifier.fillMaxSize().background(sheet.paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(Gap.m)) { Groups(sheet) }
             "icons" -> Column(Modifier.fillMaxSize().background(sheet.paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(Gap.m)) { Icons(sheet) }
@@ -53,6 +58,23 @@ class Showcase : ComponentActivity() {
             else -> { val p = Page.entries.firstOrNull { it.name == page }; Scrim { Prefs(s.paper, p, {}, service) {} } }
           } } } } }
 }
+
+/** One of his scenes as eight moments side by side, worked out frame by frame at 60 a second: the strips the versions are compared by. */
+@Composable private fun LifeStrip(s: Skin, name: String, calm: Boolean) {
+  val (sc, times) = remember(name, calm) { when (name) {
+    "pebbles-fall" -> Pebbles(calm, false, walkIn = true).let { it to listOf(.3f, 3.7f, 4.6f, 5.6f, 5.95f, 6.25f, 6.5f, it.lineAt + .3f) }
+    "lenses" -> Lenses(calm) to listOf(.2f, .6f, 1f, 1.6f, 2.3f, 3.3f, 4.5f, 6.3f)
+    "reading" -> Reading(calm, listOf(1f, .85f, 1f, .6f, .95f, 1f, .7f, 1f, .9f, .5f)) to listOf(.3f, .9f, 1.6f, 4f, 7f, 10f, 13f, 16f)
+    "goodnight" -> Goodnight(calm) to listOf(.3f, .8f, 1.6f, 2.3f, 2.9f, 3.6f, 4.6f, 5.2f)
+    "morning" -> Morning(calm) to listOf(.3f, 1f, 1.9f, 2.4f, 2.85f, 3.2f, 3.66f, 4.6f)
+    else -> Pebbles(calm, true, walkIn = true) to listOf(.3f, 1f, 1.35f, 2.3f, 3.7f, 4.6f, 5.4f, 6.6f) } }
+  // one panel per picture: a panel's shader is shared by everything it has drawn in a frame
+  val frames = remember(sc) { LightFace().strip(sc, times) }; val panels = remember { List(8) { LightPanel() } }
+  Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp), Arrangement.spacedBy(Gap.s)) {
+    BasicText(name + if (calm) ", reduced motion" else "", style = s.t(20, 800))
+    frames.chunked(2).forEachIndexed { r, pair -> Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Gap.s)) { pair.forEachIndexed { c, f -> Column(Modifier.weight(1f)) {
+      Canvas(Modifier.fillMaxWidth().aspectRatio(COLS / ROWS.toFloat())) { panels[r * 2 + c].draw(this, s.ink, f) }
+      BasicText("%.1f s".format(times.sorted()[r * 2 + c]), style = s.t(13, 700)) } } } } } }
 
 /** The same lights drawn the old way (one rounded square at a time, above) and by LightPanel (below), to compare pixels.
  *  pattern: face (a still, settled face) or ramp (every brightness from 0 to 1 once). */

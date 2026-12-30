@@ -16,7 +16,8 @@ object Sound {
   private val ids = HashMap<Int, Int>(); private var app: Context? = null
   @Volatile private var front = false; private var othersPlaying = false; private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private val effects = intArrayOf(R.raw.sig_tap, R.raw.sig_say_a, R.raw.sig_say_e, R.raw.sig_say_i, R.raw.sig_say_o, R.raw.sig_say_u, R.raw.sig_key, R.raw.sig_send, R.raw.sig_look, R.raw.sig_hum, R.raw.sig_poke, R.raw.sig_glad, R.raw.sig_no, R.raw.sig_ask, R.raw.sig_shy, R.raw.sig_think, R.raw.sig_yawn, R.raw.sig_wake, R.raw.sig_wow, R.raw.sig_grr, R.raw.sig_sad, R.raw.sig_wink,
-    R.raw.sig_dizzy, R.raw.sig_bump, R.raw.sig_flip, R.raw.sig_mail, R.raw.sig_key_ok, R.raw.sig_heart, R.raw.sig_morph, R.raw.sig_charge, R.raw.sig_purr, R.raw.sig_munch, R.raw.sig_lift, R.raw.sig_worry, R.raw.sig_listen, R.raw.sig_giggle, R.raw.sig_sneeze)
+    R.raw.sig_dizzy, R.raw.sig_bump, R.raw.sig_flip, R.raw.sig_mail, R.raw.sig_key_ok, R.raw.sig_heart, R.raw.sig_morph, R.raw.sig_charge, R.raw.sig_purr, R.raw.sig_munch, R.raw.sig_lift, R.raw.sig_worry, R.raw.sig_listen, R.raw.sig_giggle, R.raw.sig_sneeze,
+    R.raw.life_pebble, R.raw.life_oh, R.raw.life_wobble, R.raw.life_held, R.raw.life_tumble, R.raw.life_lens, R.raw.life_focus, R.raw.life_page, R.raw.life_night, R.raw.life_stretch)
 
   fun init(c: Context) { if (app != null) return; app = c.applicationContext; effects.forEach { ids[it] = pool.load(app, it, 1) }; follow(); Thread({ runCatching { mix() }.onFailure { android.util.Log.w("PipSound", "Audio isn't available; keeping Pip quiet", it) } }, "pip-mix").apply { priority = Thread.MAX_PRIORITY; isDaemon = true; start() } }
   private var leftAt = -9999L
@@ -47,7 +48,7 @@ object Sound {
         Mood.SHRUG -> play(R.raw.sig_no)
         Mood.THINK -> play(R.raw.sig_think)
         Mood.DIZZY -> play(R.raw.sig_dizzy)
-        Mood.SLEEP -> play(R.raw.sig_yawn)
+        Mood.SLEEP -> if (!Life.hushYawn) play(R.raw.sig_yawn)
         Mood.WORRY -> play(R.raw.sig_worry)
         Mood.EAT -> play(R.raw.sig_munch)
         Mood.LIFT -> play(R.raw.sig_lift)

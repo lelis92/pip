@@ -186,6 +186,8 @@ object Brain {
   // ---- speaking: one message at a time, word by word, also while it is still being written
   private val queue = ArrayDeque<String>(); private var reveal: Job? = null; private var growing: String? = null
   private var missed: String? = null
+  /** Something came while the app was closed, and is about to be said. */
+  val missing get() = missed != null
   /** Something came while the app was closed: say it now that someone is looking. */
   fun catchUp() { val m = missed ?: return; missed = null; if (log.lastOrNull()?.id == m && ask == null) { words = 0; scope.launch { delay(450); if (front) { queue.add(m); unfold() } else words = 9999 } } }
   /** A tap on the words: no need to wait for the rest. */
@@ -203,7 +205,7 @@ object Brain {
 
   // ---- what goes out
   const val SHOW = "Show me what you can do"
-  fun tell(raw: String, print: String? = null, secs: Int = 0) { if (raw == SHOW) return showOff(); if (held == null && Singing.request(raw.trim())) { typed = -1; return }; Hands.resume(); val h = held; if (Minds.isOwn && h?.file != null && !Eyes.can(h)) { held = null; jot(Eyes.rules.said(Minds.lang ?: "en", "cannot")); return }; val t = listOfNotNull(raw.trim().ifEmpty { null }, h?.text).joinToString("\n"); if (t.isEmpty() && h?.file == null) return
+  fun tell(raw: String, print: String? = null, secs: Int = 0) { Life.heard(raw); if (raw == SHOW) return showOff(); if (held == null && Singing.request(raw.trim())) { typed = -1; return }; Hands.resume(); val h = held; if (Minds.isOwn && h?.file != null && !Eyes.can(h)) { held = null; jot(Eyes.rules.said(Minds.lang ?: "en", "cannot")); return }; val t = listOfNotNull(raw.trim().ifEmpty { null }, h?.text).joinToString("\n"); if (t.isEmpty() && h?.file == null) return
     if (Meet.on) Meet.end(quiet = true); if (print != null) Tips.used("voice"); if (h?.file != null) Tips.used(if (h.print == null) "photo" else "voice"); focus = null
     val id = Seal.id(); val o = JSONObject().put("k", "say").put("text", t).put("feel", Heart.feel); if (h?.file != null) o.put("files", org.json.JSONArray().put(Link.sendFile(h.file, h.name, h.mime ?: "application/octet-stream")))
     held = null; typed = -1; queue.clear(); reveal?.cancel(); words = 9999; put(Msg(id, true, t, file = h?.file?.path, name = h?.name, mime = h?.mime, print = h?.print ?: print, secs = h?.secs ?: secs)); if (Minds.isOwn) { OwnMind.tell(t, h); return } else Link.send(o, id)
@@ -236,7 +238,7 @@ object Brain {
   private fun bat() { bats++; hits++; Heart.felt(j = .02f, p = .03f); if (hits == 1) status = "Yes, like that"; if (System.currentTimeMillis() - gameAt > 60_000) return feel(Mood.GLAD, 1800, "Good game")
     feeling?.cancel(); feeling = scope.launch { delay(9000); if (mood == Mood.PLAY) { if (hits > 2) feel(Mood.GLAD, 1800, "Good game") else rest() } } }
   /** Now and then, in a quiet moment, he finds something to do. It never makes a notification and never waits for an answer. */
-  fun whim() { val t = System.currentTimeMillis(); if (mood != Mood.IDLE || !front || !paired || online == false || calm || night || held != null || scene != null || waiting > 0 || Play.on != null || Party.on || t - whimAt < 150_000) return
+  fun whim() { val t = System.currentTimeMillis(); if (Life.now != null || mood != Mood.IDLE || !front || !paired || online == false || calm || night || held != null || scene != null || waiting > 0 || Play.on != null || Party.on || t - whimAt < 150_000) return
     // the first time for each is not left to chance
     if (!met("ball")) { whimAt = t; return game() }; if (Kept.mention()) { whimAt = t; return }; if (Heart.kept.isNotEmpty() && !met("kept")) { whimAt = t; return recollect() }
     val m = Heart.lean; val ball = when (m) { "cheeky", "sunny" -> .6f; "calm", "grumpy", "dry" -> .1f; else -> .35f }; val r = kotlin.random.Random.nextFloat()
@@ -257,7 +259,7 @@ object Brain {
     if (n >= 0 && mood in calmMoods && mood != Mood.PLAY && Play.on == null && ask == null) { if (mood == Mood.SLEEP) rest() else mood = Mood.LISTEN }  // typing wakes him, top line and all
     else if (n < 0 && mood == Mood.LISTEN) rest()
   }
-  fun doze() { if (!Welcome.active && mood == Mood.IDLE && Play.on == null && !Party.on) { mood = Mood.SLEEP; status = "Dozing" } }
+  fun doze() { if (Life.now == null && !Welcome.active && mood == Mood.IDLE && Play.on == null && !Party.on) { mood = Mood.SLEEP; status = "Dozing" } }
 
   // ---- connecting
   fun invite(link: String): Boolean { val m = Regex("""(?:pip://pair/|(https://[^\s/#]+)/p#)([A-Za-z0-9_-]{43})(?:\?r=(\S+))?""").find(link) ?: return false

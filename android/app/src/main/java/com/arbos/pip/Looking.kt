@@ -30,7 +30,8 @@ import kotlin.math.*
 
 /**
  * Showing Pip something. The idea in one sentence: what you show him becomes his own square lights while he looks
- * (a photo as a picture made of him, a page read line by line), and his face comes back with the answer.
+ * (a photo as a picture made of him), or he reads it over an open book (a page; Life.kt), and his face comes back with
+ * the answer.
  * The picture is never sent again; these lights live only on this phone, for the length of one look.
  */
 object Looking {
@@ -40,19 +41,23 @@ object Looking {
   /** Too dark or too flat to make out: he squints, and his face says so after the answer. */
   @Volatile var dim = false; private set
   @Volatile private var answeredFlag = false
-  private var startAt = -1f; private var endAt = -1f; private var lines = emptyList<Int>()
+  private var startAt = -1f; private var endAt = -1f
 
   /** He starts looking at what they sent with these words. */
   suspend fun start(h: Held?) { val f = h?.file ?: return
     val kind = Eyes.rules.kind(h.mime, h.name)
     val l = withContext(Dispatchers.IO) { runCatching { Halftone.of(f, kind) }.getOrNull() } ?: return
     page = kind != EyesRules.Kind.PHOTO; dim = Halftone.flat(l)
-    val lit = Halftone.inked(l, Colours.skin().let { it.ink.luminance() < it.paper.luminance() }); lines = Halftone.rows(lit); lights = lit; startAt = -1f; endAt = -1f; answeredFlag = false }
-  /** The answer is here: the picture goes back into his face. */
-  fun answered() { if (lights != null) answeredFlag = true }
+    val lit = Halftone.inked(l, Colours.skin().let { it.ink.luminance() < it.paper.luminance() }); answeredFlag = false
+    // a page or a text file: he reads it over the top of an open book, one line of it at a time (Life.kt); a photo
+    // still becomes his lights
+    if (page) { lights = null; Life.read(Halftone.lengths(lit)); return }
+    lights = lit; startAt = -1f; endAt = -1f }
+  /** The answer is here: the picture goes back into his face, or the book closes at once. */
+  fun answered() { if (lights != null) answeredFlag = true; Life.answered() }
   /** Waits until the picture has gone back into his face: at most a few seconds, also when nothing is drawing him. */
   suspend fun away() { withTimeoutOrNull(4_500) { while (lights != null) kotlinx.coroutines.delay(50) } }
-  fun stop() { if (lights != null) answeredFlag = true }
+  fun stop() { if (lights != null) answeredFlag = true; Life.answered() }
   /** Whether the person's previous message had a picture or a file: a follow-up about it stays careful too. */
   fun recent(messages: org.json.JSONArray): Boolean { for (i in messages.length() - 1 downTo 0) { val m = messages.getJSONObject(i); if (m.getString("role") != "user") continue
     val c = m.getJSONArray("content"); if ((0 until c.length()).any { c.getJSONObject(it).optString("text").startsWith("<phone>Here they sent") }) return true
@@ -60,15 +65,15 @@ object Looking {
     return false }
 
   /**
-   * One light of his face [f] at (i, j), as he looks. In: the picture rises through him light by light, in his own
-   * dissolve. While looking: a photo has his gaze pass over it, a page is read one line at a time. Out: his face
-   * comes back the same way. Reduced motion: the picture holds still, with the line he is reading lit.
+   * One light of his face [f] at (i, j), as he looks at a photo. In: the picture rises through him light by light, in
+   * his own dissolve. While looking: his gaze passes over it. Out: his face comes back the same way. Reduced motion:
+   * the picture holds still.
    */
   fun blend(i: Int, j: Int, t: Float, f: Float, r: Float): Float {
     val p = lights ?: return f
     if (startAt < 0) startAt = t
     // he looks for at least a moment, so a quick answer never just flashes the picture
-    if (answeredFlag && endAt < 0) endAt = max(t, startAt + if (page) 2.6f else 1.8f)
+    if (answeredFlag && endAt < 0) endAt = max(t, startAt + 1.8f)
     val k = if (endAt >= 0 && t >= endAt) 1 - (t - endAt) / .75f else (t - startAt) / .9f
     if (endAt >= 0 && k <= -.5f) { lights = null; return f }
     val e = t - startAt; val calm = Brain.calm
@@ -76,10 +81,7 @@ object Looking {
     if (calm && endAt >= 0 && t >= endAt) { lights = null; return f }
     val m = if (calm) 1f else (k * 1.7f - r * .7f).coerceIn(0f, 1f); if (m <= 0f) return f
     var v = p[j * COLS + i]
-    if (page) { val rows = lines; if (rows.isNotEmpty()) {
-      val n = if (calm) rows.size / 3 else (e / 1.15f).toInt() % rows.size; val line = rows[n]; val cursor = if (calm) COLS.toFloat() else (e / 1.15f).mod(1f) * (COLS + 4)
-      v = when { j == line -> if (i < cursor) (if (i >= cursor - 1.5f) 1f else v) else v * .66f; j < line -> v * .85f; else -> v * .6f } } }
-    else if (!calm) { val x = (e * 6.5f).mod(COLS + 12f) - 6f; val g = exp(-((i - x) / 2.2f).pow(2)); v = (v * (.78f + .22f * g) + .12f * g * v).coerceIn(0f, 1f) }
+    if (!calm) { val x = (e * 6.5f).mod(COLS + 12f) - 6f; val g = exp(-((i - x) / 2.2f).pow(2)); v = (v * (.78f + .22f * g) + .12f * g * v).coerceIn(0f, 1f) }
     if (dim && !calm) v *= .8f + .2f * sin(e * 2.1f)
     return f * (1 - m) + v * m }
 }
@@ -106,6 +108,9 @@ object Halftone {
     return FloatArray(c.size) { if (c[it] < 0) 0f else { val n = ((c[it] - lo) / span).coerceIn(0f, 1f); val v = if (inkDark) 1 - n else n; if (v < .1f) 0f else v.pow(.9f) } } }
   /** The rows of a page that hold words, top to bottom. */
   fun rows(p: FloatArray) = (0 until ROWS).filter { j -> (0 until COLS).count { p[j * COLS + it] > .35f } >= 3 }
+  /** How long each row with words is, from its first lit light to its last, as a share (0 to 1) of the longest one. */
+  fun lengths(p: FloatArray): List<Float> { val r = rows(p).map { j -> val lit = (0 until COLS).filter { p[j * COLS + it] > .35f }; (lit.last() - lit.first() + 1).toFloat() }
+    val most = r.maxOrNull() ?: return emptyList(); return r.map { it / most } }
   /** A text file as a page: each line its words' lengths in lights, a line of space between. Luminance, as a photo. */
   fun page(text: String): FloatArray { val lum = FloatArray(W * H) { 1f }; var y = 6
     for (line in text.lines().filter { it.isNotBlank() }.take(H / 8)) { var x = 8

@@ -9,14 +9,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.*
 import kotlin.random.Random
 
-const val COLS = 36; const val ROWS = 27
-/** One face, as numbers. Every expression is a set of targets; the lights chase them. */
-data class Pose(val lx: Float = 0f, val ly: Float = 0f, val hL: Float = 3.3f, val hR: Float = 3.3f, val w: Float = 2.4f, val lid: Float = 0f, val slope: Float = 0f, val joy: Float = 0f,
-  val mw: Float = 4f, val curve: Float = 1.3f, val open: Float = 0f, val mx: Float = 0f, val my: Float = 0f, val brow: Float = 0f, val bL: Float = 0f, val bR: Float = 0f, val tilt: Float = 0f, val x: Float = 0f, val y: Float = 0f, val spin: Float = 0f) {
-  /** Part of the way from this face to another. */
-  fun toward(o: Pose, k: Float): Pose { val a = arr(); val b = o.arr(); val v = FloatArray(a.size) { a[it] + (b[it] - a[it]) * k }
-    return Pose(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15], v[16], v[17], v[18], v[19]) }
-  fun arr() = floatArrayOf(lx, ly, hL, hR, w, lid, slope, joy, mw, curve, open, mx, my, brow, bL, bR, tilt, x, y, spin) }
+
+/** The radius of his lenses, in lights, for eyes of the usual width (Life.kt's keeping an eye out). */
+const val LENS = 4.35f
 
 private val G = mapOf(
   "mail" to listOf("111111111111111111","110000000000000011","101100000000001101","100011000000110001","100000110011000001","100000001100000001","100000000000000001","100000000000000001","100000000000000001","111111111111111111"),
@@ -98,6 +93,14 @@ class LightFace {
 
   /** A face to show instead of his own moods, for pictures and pastimes. bare leaves out the shimmer of the lights around him. */
   var hold: Pose? = null; var bare = false; /** The face in the app: only this one dances to music. */ var party = false; private var saidN = -1; private var saidAt = -9f; private var nodAt = -9f
+  // ---- a scene of his own life (Life.kt): in the app the one playing now; in a preview, one staged at a time
+  private var staged: Scene? = null; private var stagedAt = 0f; private var lastScene: Scene? = null
+  private fun stage(t: Float, preview: Boolean): Scene? = staged ?: if (party && !preview && wallpaper == null) Life.now else null
+  private fun stageTime(sc: Scene, t: Float) = if (sc === staged) t - stagedAt else Life.seconds()
+  /** A scene as separate pictures at [times] seconds, stepped at 60 frames a second in between: its frame strip. */
+  fun strip(sc: Scene, times: List<Float>): List<FloatArray> { staged = sc; stagedAt = 0f; blinkAt = 1e9f; hold = null; last = -1f; val o = FloatArray(COLS * ROWS); val i = LightInput(); var t = 0f; val out = mutableListOf<FloatArray>()
+    for (at in times.sorted()) { while (t < at) { step(t, i, true, o); t += 1 / 60f }; step(at, i, true, o); out += o.copyOf() }
+    staged = null; return out }
   /** One settled expression, for pictures outside the app. */
   fun still(p: Pose, at: Float = 2f): FloatArray { hold = p; blinkAt = 1e9f; val o = FloatArray(COLS * ROWS); val i = LightInput(); repeat(70) { step(at + it * .03f, i, true, o) }; return o }
 
@@ -111,7 +114,7 @@ class LightFace {
   // a card with nothing to draw (a watch, the morning note) leaves his face, never a blank grid
   private fun picture(t: Float, dt: Float) { val c = (Brain.scene ?: Brain.memory)?.takeIf { it.drawn }; if (c !== scene) { scene = c; if (c != null) { sceneAt = t; leftAt = -99f } }
     if (Brain.leaving != leave) { leave = Brain.leaving; leftAt = t }
-    val age = t - sceneAt; val out = t - leftAt; val turn = (age - 4.6f).mod(8.2f); val want = if (scene == null || out > .75f && leftAt > 0 || Brain.mood in listOf(Mood.PLAY, Mood.POKED, Mood.DIZZY, Mood.PURR, Mood.HEAR, Mood.LISTEN, Mood.THINK) || leftAt < 0 && Brain.charge < .01f && age > 4.6f && turn < 2.8f) 0f else 1f
+    val age = t - sceneAt; val out = t - leftAt; val turn = (age - 4.6f).mod(8.2f); val want = if (scene == null || party && Life.now != null || out > .75f && leftAt > 0 || Brain.mood in listOf(Mood.PLAY, Mood.POKED, Mood.DIZZY, Mood.PURR, Mood.HEAR, Mood.LISTEN, Mood.THINK) || leftAt < 0 && Brain.charge < .01f && age > 4.6f && turn < 2.8f) 0f else 1f
     art += (want - art) * (1 - exp(-dt * 7f)); scene?.let { pose(it.motion, if (leftAt > 0) (if (Brain.refused) 1f else 1 + out / .75f) else min(1f, age / .95f), t); if (leftAt < 0 && Brain.charge > .01f && !Brain.calm) { hop[0] += Brain.charge * 1.3f * sin(t * 47); hop[1] += Brain.charge * sin(t * 39) } } }
 
   private fun inputFace(m: Mood, t: Float): Pose? {
@@ -173,6 +176,8 @@ class LightFace {
 
   private fun target(t: Float, inp: LightInput, preview: Boolean): Pose {
     hold?.let { return it }
+    // a scene that is leaving gives his face back at once; only its lights take a moment to go
+    stage(t, preview)?.takeIf { it.endAt < 0 }?.let { sc -> sc.pose(stageTime(sc, t))?.let { return it } }
     val m = if (preview) Mood.IDLE else Brain.mood
     inp.touch?.let { if (m != Mood.POKED && m != Mood.DIZZY && m != Mood.ASK && m != Mood.HEAR && m != Mood.PURR && m != Mood.PLAY) return Pose(lx = it.x * 4.6f, ly = it.y * 3.2f, x = it.x * 2f, y = it.y, hL = 3.7f, hR = 3.7f, mw = 2.6f, curve = .7f, mx = it.x * 2.4f, tilt = it.x * .07f) }
     if (party && !preview) {
@@ -244,6 +249,9 @@ class LightFace {
            width: Int = COLS, height: Int = ROWS, originX: Int = 0, originY: Int = 0) {
     val dt = if (last < 0) .016f else (t - last).coerceIn(0f, .05f); last = t; if (party && !preview) Party.step()
     val tg = target(t, inp, preview).arr(); if (!preview) { physics(t, dt); feel(tg, t); ball(t, dt) }
+    val sc = stage(t, preview); val sct = sc?.let { stageTime(it, t) } ?: 0f
+    // walking in on him mid-scene: his face is already where the scene has it, not on its way there
+    if (sc !== lastScene) { lastScene = sc; if (sc != null && sc.snap) for (i in v.indices) { v[i] = tg[i]; vel[i] = 0f } }
     for (i in v.indices) { val k = if (i < 2) 150f else if ((i == 8 || i == 10) && !preview && Brain.mood == Mood.SPEAK) 900f else 95f; val c = 2 * sqrt(k) * .82f; vel[i] += ((tg[i] - v[i]) * k - vel[i] * c) * dt; v[i] += vel[i] * dt }
     if (t > blinkAt) { if (t > blinkAt + .17f) blinkAt = t + if (Random.nextInt(5) == 0) .14f else 1.8f + Random.nextFloat() * 3.4f }
     val b = if (t > blinkAt && !Brain.calm) 1f - sin(((t - blinkAt) / .17f).coerceIn(0f, 1f) * PI.toFloat()) else 1f; blink = b
@@ -266,7 +274,7 @@ class LightFace {
     // A conservative feature bound avoids evaluating both eyes and the mouth for distant lights, in the app and on the
     // wallpaper. It follows the expression and rotation, not a light window. Each term is the reach of one part:
     // an eye's box (half width plus the .55 edge), the joy arc (4.3) and the swirl (4.1), the brows, the mouth.
-    val extra = if (v[7] > .02f) 4.3f else if (v[19] > .02f) 4.1f else 0f
+    val extra = max(if (v[7] > .02f) 4.3f else if (v[19] > .02f) 4.1f else 0f, if (v[20] > .02f) LENS * v[4] / 2.4f + 1.1f else 0f)
     val eyeW = max(v[4] + .55f, extra); val eyeH = max(max(.42f, max(v[2], v[3])) + .55f, extra)
     val featureX = max(6.6f + max(abs(v[0]) + eyeW, abs(v[0]) * .7f + 3f), abs(v[11]) + 1.16f * max(.8f, v[8]))
     val mouthY = 5.2f + v[12] + .22f * v[1]
@@ -278,6 +286,10 @@ class LightFace {
     val mood = if (preview) null else Brain.mood; val charge = if (mood == Mood.ASK) Brain.charge else 0f
     val sleeping = mood == Mood.SLEEP; val thinking = mood == Mood.THINK; val charging = mood == Mood.ASK && charge > .01f
     val partyAir = party && !preview; val own = !preview && wallpaper == null
+    sc?.frame(sct); val scDraws = sc != null && sc.draws(sct); val shade = if (sc === staged && sc != null) sc.dim(sct) else if (party && !preview && wallpaper == null) Life.dim() else 1f
+    // dimmed for the night, his air goes down the most and his face less, so a sleeping face still reads
+    val faceShade = 1 - (1 - shade) * .3f
+    val lensOpen = if (v[20] > .02f) v[20] * sat((min(v[2], v[3]) * blink - .6f) / 1.6f) else 0f
     // the air's two slow waves, as sines of each light's fixed phase turned by the time: four sines a frame, not two per light
     if (airW != width || airH != height) { airW = width; airH = height; val n = width * height
       airS1 = FloatArray(n); airC1 = FloatArray(n); airS2 = FloatArray(n); airC2 = FloatArray(n)
@@ -293,7 +305,10 @@ class LightFace {
         f = max(eye(x + 6.6f - v[0], y + 2.5f - v[1], v[2] * blink, -1f, t), eye(x - 6.6f - v[0], y + 2.5f - v[1], v[3] * blink, 1f, t))
         if (v[13] > .03f) f = max(f, max(brow(x + 6.6f - v[0] * .7f, y + 7.6f - v[1] * .6f + v[14], -1f), brow(x - 6.6f - v[0] * .7f, y + 7.6f - v[1] * .6f + v[15], 1f)) * v[13])
         f = max(f, mouth(x - v[11], y - 5.2f - v[12] - v[1] * .22f))
+        // the bridge between his two lenses
+        if (lensOpen > .002f) f = max(f, sat(6.6f - LENS * v[4] / 2.4f + .6f - abs(x - v[0])) * sat(1f - abs(y + 2.5f - v[1])) * lensOpen)
       }
+      var clear = 1f; if (scDraws) { f = sc!!.light(i, j, sct, f, noise(j, i)); clear = sc.airHere }
       val gm = sat(glyph * 1.7f - noise(i, j) * .7f)
       if (gm > 0) { val a = floor(i - gx0 + .5f).toInt(); val c = floor(j - gy0 + .5f).toInt(); val on = if (c in gl.indices && a in 0 until gw && gl[c][a] == '1') 1f else 0f; f = f * (1 - gm) + on * gm }
       if (art > .02f && pic != null) { val am = sat(art * 1.7f - noise(j, i) * .7f); if (am > 0) { val qx = i - 17.5f - hop[0]; val qy = j - 13f - hop[1]; val ax = floor((qx * pc + qy * ps) / hop[2] + 12f).toInt(); val ay = floor((-qx * ps + qy * pc) / hop[2] + 12f).toInt(); f = f * (1 - am) + (if (pic.lit(ax, ay)) am else 0f) } }
@@ -302,7 +317,7 @@ class LightFace {
       val here = row * width + col; val still = .20f + .07f * (airS1[here] * tc1 - airC1[here] * ts1) + .05f * (airS2[here] * tc2 + airC2[here] * ts2) // = air(col, row, t)
       val amb = if (bare) 0f else (if (partyAir) Party.air(i, j, if (atZero && !exhaustive) still else air(i, j, t)) else if (exhaustive) air(col, row, t) else still) + (if (slosh > .02f) { val a = i - COLS / 2f + .5f; val b = j - ROWS / 2f + .5f; val side = -a * dy + b * dx; .30f * slosh * sat((a * dx + b * dy - 5.5f + .9f * sin(side * .45f + t * 5f) + 1.6f * sloshV * sin(side * .16f)) / 2.2f) } else 0f)
       val ring = if (rr in 0f..44f) { val rd = hypot(i - rp.x, j - rp.y); .55f * exp(-((rd - rr) * .55f).pow(2)) * (1 - rr / 44f) } else 0f
-      var work = 0f; if (thinking && i in 0 until COLS && j == ROWS - 1) { val q = (i - t * 15f).mod(COLS.toFloat()); work = sat(1 - q / 10f) }
+      var work = 0f; if (thinking && sc?.hush != true && i in 0 until COLS && j == ROWS - 1) { val q = (i - t * 15f).mod(COLS.toFloat()); work = sat(1 - q / 10f) }
       if (charging && i in 0 until COLS && j in ROWS - 2 until ROWS) work = if (i < charge * COLS) 1f else work
       // showing Pip something: what he looks at becomes his lights (Looking.kt); his face comes back with the answer
       if (own && Looking.lights != null && i in 0 until COLS && j in 0 until ROWS) { f = Looking.blend(i, j, t, f, noise(j, i)); work = 0f }
@@ -310,7 +325,7 @@ class LightFace {
       // and his background air hushes meanwhile, so a faint light (a day with nothing logged) still reads
       else if (own && ListMoment.frame != null && i in 0 until COLS && j in 0 until ROWS) { f = ListMoment.blend(i, j, t, f, noise(j, i)); work = 0f
         out[row * width + col] = max(f, (amb + ring) * (1 - .85f * ListMoment.cover(t))).coerceIn(0f, 1f); continue }
-      out[row * width + col] = max(max(f, amb + ring), work).coerceIn(0f, 1f)
+      out[row * width + col] = max(max(f * faceShade, (amb + ring) * clear * shade), work * shade).coerceIn(0f, 1f)
     }
   }
   private fun eye(x: Float, y: Float, h0: Float, side: Float, t: Float): Float {
@@ -318,6 +333,9 @@ class LightFace {
     val d = hypot(max(dx, 0f), max(dy, 0f)) + min(max(dx, dy), 0f) - r
     var box = sat(.55f - d); val cut = -h + (v[5] - v[6] * side * x / w * .9f) * 2 * h; if (v[5] > .02f) box *= sat(y - cut + .5f)
     var o = box
+    // keeping an eye out: the eye opens as a lens, a ring with a pupil that can look about inside it
+    if (v[20] > .02f) { val k = v[20] * sat((h - .6f) / 1.6f); if (k > .002f) { val rr = LENS * w / 2.4f
+      o = o * (1 - k) + max(sat(.55f - (abs(hypot(x, y) - rr) - .5f)), sat(.55f - (hypot(x - v[21], y - v[22]) - 1.05f))) * k } }
     if (v[7] > .02f) { val a = abs(hypot(x, (y - 1.4f) * 1.08f) - 3.1f) - .62f; o = o * (1 - v[7]) + sat(.55f - a) * sat(1.3f - y) * v[7] }
     if (v[19] > .02f) { val rad = hypot(x, y); val an = atan2(y, x) / (2 * PI.toFloat()); val s = (rad / 1.9f - an + t * 1.6f * -1).mod(1f); val sp = if (rad < 4.1f) sat(1.35f - abs(s - .5f) * 4.4f) else 0f; o = o * (1 - v[19]) + sp * v[19] }
     return o }
@@ -341,7 +359,9 @@ class LightFace {
       // reduced motion: while his lights only drift (under 2 pixels a second), he is worked out ten times a second
       // instead of every frame. A touch or a new mood is taken up on the very next frame, and anything faster than
       // the drift (a reaction, speech) runs every frame as before.
-      val stirred = touch.touch != null || touch.rippleAt != ripple || Brain.mood != mood || Brain.typed != typed || Brain.words != words || Brain.scene !== scene || Looking.lights != null || ListMoment.frame != null
+      // his own life ticks with his face in the app; a scene playing (or his lights coming back up) counts as stirred
+      if (party && !preview) Life.tick(touch.touch != null)
+      val stirred = touch.touch != null || touch.rippleAt != ripple || Brain.mood != mood || Brain.typed != typed || Brain.words != words || Brain.scene !== scene || Looking.lights != null || ListMoment.frame != null || party && (Life.now != null || Life.dimming)
       if (!stirred && Brain.calm && panel.drifting && ns - at < 100_000_000L) return@withFrameNanos
       val gap = if (at == 0L) 0f else (ns - at) / 1e9f; at = ns; ripple = touch.rippleAt; mood = Brain.mood; typed = Brain.typed; words = Brain.words; scene = Brain.scene
       face.step(clock(), touch, preview, panel.out); panel.pace(gap)
