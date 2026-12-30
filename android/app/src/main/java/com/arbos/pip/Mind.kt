@@ -110,7 +110,7 @@ object OwnMind : Mind {
         val (said, links) = Web.sources(shown)
         val id = "own-" + Seal.id(); answer = Msg(id, false, said, card = artThisTurn, links = links.ifEmpty { null }, mood = feltThisTurn)
         // the picture goes back into his face now, which comes back already with the feeling of the answer
-        if (Looking.lights != null) { dim = Looking.dim; Brain.tone = feltThisTurn ?: ""; Brain.toneAt = System.currentTimeMillis(); Brain.mood = Mood.IDLE }
+        if (Looking.lights != null || Life.reading) { dim = Looking.dim; Brain.tone = feltThisTurn ?: ""; Brain.toneAt = System.currentTimeMillis(); Brain.mood = Mood.IDLE }
         Looking.answered(); val kept = Lists.settle(Eyes.rules.settle(settleWeb(messages), seen)); keepHistory(if (kept.length() > 32) trimHistory(kept, 24) ?: kept else kept); service.refresh()
       } catch (e: CancellationException) { throw e } catch (e: Exception) {
         val reason = (e as? ThinkingService.Failure)?.reason

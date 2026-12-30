@@ -24,7 +24,7 @@ object Behind {
   /** In the app his box is the panel of lights. Once in a long while, when nothing is going on, he goes to its edge and does the same small things. */
   val app = object : Body {
     private var next = 0L; private var at = 0L; private var last = 0L; private var act: Glass.Act? = null; private var side = 1; private var k = 0f; private var e = -1f; private var travel = 0f
-    private fun quiet() = Brain.front && Brain.mood == Mood.IDLE && Play.on == null && !Party.on && Brain.ask == null && Brain.scene == null && Brain.typed < 0 && !reduced() && hypot(Motion.rx, Motion.ry) < .3f
+    private fun quiet() = Brain.front && Life.now == null && Brain.mood == Mood.IDLE && Play.on == null && !Party.on && Brain.ask == null && Brain.scene == null && Brain.typed < 0 && !reduced() && hypot(Motion.rx, Motion.ry) < .3f
     override val dx: Float get() { val now = SystemClock.uptimeMillis(); val dt = ((now - last) / 1000f).coerceIn(0f, .1f); last = now
       if (next == 0L) next = now + (5 + (Math.random() * 10)).toLong() * 60_000L
       val a = act

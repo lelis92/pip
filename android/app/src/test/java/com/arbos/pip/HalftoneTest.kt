@@ -26,6 +26,12 @@ class HalftoneTest {
     assertTrue(rows.zipWithNext().all { (a, b) -> b > a })
   }
 
+  @Test fun eachLineOfAPageKeepsItsOwnLengthForTheBook() {
+    val p = Halftone.inked(Halftone.page("Dear Ms Hart, your water bill for the winter is here.\nIt is 48.20.\nThank you."), inkDark = true)
+    val l = Halftone.lengths(p); assertEquals(Halftone.rows(p).size, l.size); assertEquals(1f, l.max(), 0f)
+    assertTrue("the short middle line is short: $l", l.min() < .6f); assertTrue(Halftone.lengths(FloatArray(COLS * ROWS)).isEmpty())
+  }
+
   @Test fun aNearlyBlackPhotoIsNoticedAndAClearOneIsNot() {
     val dark = FloatArray(COLS * ROWS) { .02f + (it % 3) * .003f }
     assertTrue(Halftone.flat(dark)); assertFalse(Halftone.flat(Halftone.cells(gradient(COLS * 4, ROWS * 4), COLS * 4, ROWS * 4)))

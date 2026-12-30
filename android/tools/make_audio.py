@@ -209,8 +209,36 @@ def effects():
     y['sig_sneeze'] = (seq([(0, voice([(0, .16, 66, 70, .5), (.24, .3, 70, 79, .7)])), (.74, band(np.random.default_rng(5).standard_normal(int(.2 * S)), S, 900, 5200) * np.exp(-np.arange(int(.2 * S)) / S * 20) * .55), (.75, voice([(0, .13, 82, 64, 1)])), (1.1, voice([(0, .08, 68, 70, .35)]))]), .46)
     y['sig_listen'] = (voice([(0, .05, 81, 84, .8)]), .3)
     return y
+def life_effects():
+    """His scenes of his own (Life.kt): short beeps that each mean one thing. Made alone with: make_audio.py life"""
+    def knock(f, g, d=.16):
+        """A small stone set down: a bright tock over a soft thump, a click of noise at the start."""
+        t = T(d, S); return g * (np.sin(2 * np.pi * f * t) * np.exp(-t * 55) + .55 * np.sin(2 * np.pi * f * .5 * t) * np.exp(-t * 30) + .25 * band(noise(len(t)), S, 1500, 7000) * np.exp(-t * 400))
+    def chirp(f0, f1, d, g, curve=1.):
+        t = T(d + .04, S); u = np.clip(t / d, 0, 1) ** curve; ph = 2 * np.pi * np.cumsum(f0 * (f1 / f0) ** u) / S
+        return g * (np.sin(ph) + .18 * np.sin(2 * ph)) * np.minimum(1, t / .01) * np.where(t > d, np.exp(-(t - d) * 80), 1) * (1 - .3 * u)
+    hump = lambda a, b: (lambda t: np.minimum(1, t / a) ** 1.5 * np.minimum(1, (1 - t) / b) ** 1.5)
+    y = {
+     'life_pebble': (fin(knock(1180, 1.)), .42),
+     'life_oh': (voice([(0, .09, 79, 87, 1)]), .4),
+     'life_wobble': (voice([(0, .06, 76, 78, .6), (.14, .06, 73, 74, .6), (.28, .06, 77, 79, .55), (.42, .07, 72, 73, .5)]), .3),
+     'life_held': (seq([(0, voice([(0, .07, 79, 81, .7), (.1, .16, 84, 88, .8)])), (.16, bell(91, .9, .35))]), .4),
+     'life_tumble': (seq([(0, knock(1100, .9)), (.09, knock(930, .7)), (.17, knock(780, .55)), (.27, knock(640, .45)), (.33, voice([(0, .12, 74, 69, .35)]))]), .45),
+     'life_lens': (seq([(0, chirp(620, 1500, .22, 1.)), (.24, voice([(0, .03, 93, 93, .5)], 'reed'))]), .3),
+     'life_focus': (seq([(0, voice([(0, .015, 96, 96, 1)], 'reed')), (.05, voice([(0, .015, 98, 98, .8)], 'reed'))]), .14),
+     'life_page': (swept(.38, 1800, 4400, hump(.25, .6), .8, 12), .2),
+     'life_night': (seq([(0, voice([(0, .22, 76, 74, .6)])), (.34, voice([(0, .4, 71, 66, .55)]))]), .26),
+     'life_stretch': (seq([(0, voice([(0, .6, 62, 79, .7)])), (.62, voice([(0, .12, 81, 86, .6)]))]), .34),
+    }
+    return y
+
 if __name__ == '__main__':
+    import sys
+    if sys.argv[1:] == ['life']:
+        for k, (x, p) in life_effects().items(): save(k, x, S, p, 'ogg')
+        sys.exit()
     for nme, x, p in (('mus_signal', signal_music(), .8), ('amb_wait', waiting(), .7)): save(nme, x, LS, p, 'flac')
+    for k, (x, p) in life_effects().items(): save(k, x, S, p, 'ogg')
     for k, (x, p) in effects().items():
         if 'sky' not in k: save(k, x, S, p, 'ogg')
     print(len(os.listdir(OUT)), 'files', sum(os.path.getsize(OUT + f) for f in os.listdir(OUT)) // 1024, 'KB')
