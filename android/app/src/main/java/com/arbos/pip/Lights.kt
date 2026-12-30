@@ -5,6 +5,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.*
 import kotlin.random.Random
 
@@ -25,6 +26,9 @@ private val G = mapOf(
   "heart" to listOf("0011100011100","0111110111110","1111111111111","1111111111111","1111111111111","0111111111110","0011111111100","0001111111000","0000111110000","0000011100000","0000001000000"),
   "bolt" to listOf("0000011110","0000111100","0001111000","0011110000","0111111110","1111111100","0000111000","0001110000","0001100000","0011000000","0010000000"))
 private fun rnd(i: Int, j: Int): Float { val n = sin(i * 12.9898f + j * 78.233f) * 43758.547f; return n - floor(n) }
+// the same numbers for the panel's own lights, worked out once instead of a sine per light per frame
+private val RND = FloatArray(COLS * COLS) { rnd(it % COLS, it / COLS) }
+private fun noise(i: Int, j: Int) = if (i in 0 until COLS && j in 0 until COLS) RND[j * COLS + i] else rnd(i, j)
 private fun sat(v: Float) = v.coerceIn(0f, 1f)
 
 class LightInput { var touch: Offset? = null; var ripple = Offset.Zero; var rippleAt = -9f }
@@ -39,6 +43,9 @@ class LightFace {
   fun film(k: String, x: Float, y: Float, n: Int, gap: Float): List<FloatArray> { val i = LightInput().apply { ripple = Offset((x + 1) / 2 * COLS, (y + 1) / 2 * ROWS); rippleAt = 3f }; blinkAt = 1e9f; hold = Pose(); val o = FloatArray(COLS * ROWS); repeat(40) { step(1.8f + it * .03f, i, true, o) }
     return List(n) { f -> repeat(3) { q -> val a = (f + q / 3f) * gap; hold = touched(a, 3f + a, k, x, y); step(3f + a, i, true, o) }; o.copyOf() } }
   private var hummed: Pose? = null
+  /** Debug checks only: evaluate every part for every light and the air directly, to prove the shortcuts change nothing. */
+  internal var exhaustive = false
+  private var airW = 0; private var airH = 0; private var airS1 = FloatArray(0); private var airC1 = airS1; private var airS2 = airS1; private var airC2 = airS1
   // The face as a loose thing inside the phone: it slides, hits the walls, and turns to stay the right way up.
   private var sx = 0f; private var svx = 0f; private var sy = 0f; private var svy = 0f; private var lvl = 0f; private var lvlV = 0f; private var goal = 0f; private var squash = 0f; private var pinned = false
   private var overAt = -1f; private var panic = 0f; private var slosh = 0f; private var sloshV = 0f; private var dx = 0f; private var dy = 1f
@@ -92,7 +99,7 @@ class LightFace {
   /** A face to show instead of his own moods, for pictures and pastimes. bare leaves out the shimmer of the lights around him. */
   var hold: Pose? = null; var bare = false; /** The face in the app: only this one dances to music. */ var party = false; private var saidN = -1; private var saidAt = -9f; private var nodAt = -9f
   /** One settled expression, for pictures outside the app. */
-  fun still(p: Pose): FloatArray { hold = p; blinkAt = 1e9f; val o = FloatArray(COLS * ROWS); val i = LightInput(); repeat(70) { step(2f + it * .03f, i, true, o) }; return o }
+  fun still(p: Pose, at: Float = 2f): FloatArray { hold = p; blinkAt = 1e9f; val o = FloatArray(COLS * ROWS); val i = LightInput(); repeat(70) { step(at + it * .03f, i, true, o) }; return o }
 
   // ---- a card's picture: it arrives, takes turns with the face, and leaves the way it came
   private var scene: CardData? = null; private var sceneAt = -99f; private var leftAt = -99f; private var leave = Brain.leaving; private var art = 0f; private val hop = FloatArray(4)
@@ -256,8 +263,9 @@ class LightFace {
       cx = fitFace(cx + originX + .5f, width.toFloat(), ct, -st, v) - originX - .5f
       cy = fitFace(cy + originY + .5f, height.toFloat(), st, ct, v) - originY - .5f
     }
-    // A conservative feature bound avoids evaluating both eyes and the mouth for
-    // distant wallpaper cells. It follows the expression and rotation, not a light window.
+    // A conservative feature bound avoids evaluating both eyes and the mouth for distant lights, in the app and on the
+    // wallpaper. It follows the expression and rotation, not a light window. Each term is the reach of one part:
+    // an eye's box (half width plus the .55 edge), the joy arc (4.3) and the swirl (4.1), the brows, the mouth.
     val extra = if (v[7] > .02f) 4.3f else if (v[19] > .02f) 4.1f else 0f
     val eyeW = max(v[4] + .55f, extra); val eyeH = max(max(.42f, max(v[2], v[3])) + .55f, extra)
     val featureX = max(6.6f + max(abs(v[0]) + eyeW, abs(v[0]) * .7f + 3f), abs(v[11]) + 1.16f * max(.8f, v[8]))
@@ -265,29 +273,42 @@ class LightFace {
     val mouthH = 1.02f + .8f * abs(v[9]) + 1.15f * max(0f, v[10])
     val featureTop = min(mouthY - mouthH, min(v[1] - 2.5f - eyeH, if (v[13] > .03f) .6f * v[1] - 7.6f - max(v[14], v[15]) - 1.05f else 0f))
     val featureBottom = max(mouthY + mouthH, max(v[1] - 2.5f + eyeH, if (v[13] > .03f) .6f * v[1] - 7.6f - min(v[14], v[15]) + 1.05f else 0f))
+    // read his state once per frame, not once per light: each read of Compose state has a cost, and 972 lights times a
+    // few reads was a fifth of the main thread's work
+    val mood = if (preview) null else Brain.mood; val charge = if (mood == Mood.ASK) Brain.charge else 0f
+    val sleeping = mood == Mood.SLEEP; val thinking = mood == Mood.THINK; val charging = mood == Mood.ASK && charge > .01f
+    val partyAir = party && !preview; val own = !preview && wallpaper == null
+    // the air's two slow waves, as sines of each light's fixed phase turned by the time: four sines a frame, not two per light
+    if (airW != width || airH != height) { airW = width; airH = height; val n = width * height
+      airS1 = FloatArray(n); airC1 = FloatArray(n); airS2 = FloatArray(n); airC2 = FloatArray(n)
+      for (q in 0 until n) { val c = q % width; val r = q / width; val a = c * .42f + r * .5f; val b = c * .17f - r * .6f
+        airS1[q] = sin(a); airC1[q] = cos(a); airS2[q] = sin(b); airC2[q] = cos(b) } }
+    val ts1 = sin(t * 1.15f); val tc1 = cos(t * 1.15f); val ts2 = sin(t * .7f); val tc2 = cos(t * .7f); val atZero = originX == 0 && originY == 0
     for (row in 0 until height) for (col in 0 until width) {
       val i = col - originX; val j = row - originY
       val px = i - cx; val py = j - cy; val x = px * ct + py * st; val y = -px * st + py * ct
       var f = 0f
-      if (wallpaper == null || abs(x) <= featureX && y in featureTop..featureBottom) {
+      // the bound is exact: outside it the eyes, brows and mouth below are all 0 (see the bound above)
+      if (exhaustive || abs(x) <= featureX && y in featureTop..featureBottom) {
         f = max(eye(x + 6.6f - v[0], y + 2.5f - v[1], v[2] * blink, -1f, t), eye(x - 6.6f - v[0], y + 2.5f - v[1], v[3] * blink, 1f, t))
         if (v[13] > .03f) f = max(f, max(brow(x + 6.6f - v[0] * .7f, y + 7.6f - v[1] * .6f + v[14], -1f), brow(x - 6.6f - v[0] * .7f, y + 7.6f - v[1] * .6f + v[15], 1f)) * v[13])
         f = max(f, mouth(x - v[11], y - 5.2f - v[12] - v[1] * .22f))
       }
-      val gm = sat(glyph * 1.7f - rnd(i, j) * .7f)
+      val gm = sat(glyph * 1.7f - noise(i, j) * .7f)
       if (gm > 0) { val a = floor(i - gx0 + .5f).toInt(); val c = floor(j - gy0 + .5f).toInt(); val on = if (c in gl.indices && a in 0 until gw && gl[c][a] == '1') 1f else 0f; f = f * (1 - gm) + on * gm }
-      if (art > .02f && pic != null) { val am = sat(art * 1.7f - rnd(j, i) * .7f); if (am > 0) { val qx = i - 17.5f - hop[0]; val qy = j - 13f - hop[1]; val ax = floor((qx * pc + qy * ps) / hop[2] + 12f).toInt(); val ay = floor((-qx * ps + qy * pc) / hop[2] + 12f).toInt(); f = f * (1 - am) + (if (pic.lit(ax, ay)) am else 0f) } }
-      if (!preview && Brain.mood == Mood.SLEEP) f = max(f, zed(i, j, t))
+      if (art > .02f && pic != null) { val am = sat(art * 1.7f - noise(j, i) * .7f); if (am > 0) { val qx = i - 17.5f - hop[0]; val qy = j - 13f - hop[1]; val ax = floor((qx * pc + qy * ps) / hop[2] + 12f).toInt(); val ay = floor((-qx * ps + qy * pc) / hop[2] + 12f).toInt(); f = f * (1 - am) + (if (pic.lit(ax, ay)) am else 0f) } }
+      if (sleeping) f = max(f, zed(i, j, t))
       if (!preview && playing) { val bd = hypot(i - ballX, j - ballY); if (bd < 3.4f) f = if (bd < 2.1f) sat(2.6f - bd) else f * sat(bd - 2.4f) }
-      val amb = if (bare) 0f else (if (party && !preview) Party.air(i, j, air(i, j, t)) else air(col, row, t)) + (if (slosh > .02f) { val a = i - COLS / 2f + .5f; val b = j - ROWS / 2f + .5f; val side = -a * dy + b * dx; .30f * slosh * sat((a * dx + b * dy - 5.5f + .9f * sin(side * .45f + t * 5f) + 1.6f * sloshV * sin(side * .16f)) / 2.2f) } else 0f)
-      val rd = hypot(i - rp.x, j - rp.y); val ring = if (rr in 0f..44f) .55f * exp(-((rd - rr) * .55f).pow(2)) * (1 - rr / 44f) else 0f
-      var work = 0f; if (!preview && Brain.mood == Mood.THINK && i in 0 until COLS && j == ROWS - 1) { val q = (i - t * 15f).mod(COLS.toFloat()); work = sat(1 - q / 10f) }
-      if (!preview && Brain.mood == Mood.ASK && Brain.charge > .01f && i in 0 until COLS && j in ROWS - 2 until ROWS) work = if (i < Brain.charge * COLS) 1f else work
+      val here = row * width + col; val still = .20f + .07f * (airS1[here] * tc1 - airC1[here] * ts1) + .05f * (airS2[here] * tc2 + airC2[here] * ts2) // = air(col, row, t)
+      val amb = if (bare) 0f else (if (partyAir) Party.air(i, j, if (atZero && !exhaustive) still else air(i, j, t)) else if (exhaustive) air(col, row, t) else still) + (if (slosh > .02f) { val a = i - COLS / 2f + .5f; val b = j - ROWS / 2f + .5f; val side = -a * dy + b * dx; .30f * slosh * sat((a * dx + b * dy - 5.5f + .9f * sin(side * .45f + t * 5f) + 1.6f * sloshV * sin(side * .16f)) / 2.2f) } else 0f)
+      val ring = if (rr in 0f..44f) { val rd = hypot(i - rp.x, j - rp.y); .55f * exp(-((rd - rr) * .55f).pow(2)) * (1 - rr / 44f) } else 0f
+      var work = 0f; if (thinking && i in 0 until COLS && j == ROWS - 1) { val q = (i - t * 15f).mod(COLS.toFloat()); work = sat(1 - q / 10f) }
+      if (charging && i in 0 until COLS && j in ROWS - 2 until ROWS) work = if (i < charge * COLS) 1f else work
       // showing Pip something: what he looks at becomes his lights (Looking.kt); his face comes back with the answer
-      if (!preview && wallpaper == null && Looking.lights != null && i in 0 until COLS && j in 0 until ROWS) { f = Looking.blend(i, j, t, f, rnd(j, i)); work = 0f }
+      if (own && Looking.lights != null && i in 0 until COLS && j in 0 until ROWS) { f = Looking.blend(i, j, t, f, noise(j, i)); work = 0f }
       // a list or tracker he just changed becomes his lights for a moment (ListMoment.kt)
       // and his background air hushes meanwhile, so a faint light (a day with nothing logged) still reads
-      else if (!preview && wallpaper == null && ListMoment.frame != null && i in 0 until COLS && j in 0 until ROWS) { f = ListMoment.blend(i, j, t, f, rnd(j, i)); work = 0f
+      else if (own && ListMoment.frame != null && i in 0 until COLS && j in 0 until ROWS) { f = ListMoment.blend(i, j, t, f, noise(j, i)); work = 0f
         out[row * width + col] = max(f, (amb + ring) * (1 - .85f * ListMoment.cover(t))).coerceIn(0f, 1f); continue }
       out[row * width + col] = max(max(f, amb + ring), work).coerceIn(0f, 1f)
     }
@@ -310,7 +331,20 @@ class LightFace {
 }
 
 @Composable fun LightCanvas(m: Modifier, now: () -> Float, inp: LightInput, ink: () -> Color, preview: Boolean = false, party: Boolean = false) {
-  val face = remember { LightFace() }; face.party = party; val out = remember { FloatArray(COLS * ROWS) }
-  Canvas(m) { face.step(now(), inp, preview, out); val s = min(size.width / COLS, size.height / ROWS); val ox = (size.width - s * COLS) / 2; val oy = (size.height - s * ROWS) / 2; val c = ink()
-    for (j in 0 until ROWS) for (i in 0 until COLS) { val r = s * .90f * out[j * COLS + i]; drawRoundRect(c, Offset(ox + i * s + (s - r) / 2, oy + j * s + (s - r) / 2), Size(r, r), CornerRadius(r * .22f)) } }
+  val face = remember { LightFace() }; face.party = party; val panel = remember { LightPanel() }
+  val clock by rememberUpdatedState(now); val touch by rememberUpdatedState(inp)
+  // he moves every frame, but is drawn again only when a light has visibly changed: a face at rest, or the slow air of
+  // reduced motion, then costs the drawing thread nothing, and a key typed meanwhile is not kept waiting behind a frame
+  var shown by remember { mutableIntStateOf(0) }
+  LaunchedEffect(face, preview) { var at = 0L; var ripple = touch.rippleAt; var mood = Brain.mood; var typed = Brain.typed; var words = Brain.words; var scene = Brain.scene
+    while (true) withFrameNanos { ns ->
+      // reduced motion: while his lights only drift (under 2 pixels a second), he is worked out ten times a second
+      // instead of every frame. A touch or a new mood is taken up on the very next frame, and anything faster than
+      // the drift (a reaction, speech) runs every frame as before.
+      val stirred = touch.touch != null || touch.rippleAt != ripple || Brain.mood != mood || Brain.typed != typed || Brain.words != words || Brain.scene !== scene || Looking.lights != null || ListMoment.frame != null
+      if (!stirred && Brain.calm && panel.drifting && ns - at < 100_000_000L) return@withFrameNanos
+      val gap = if (at == 0L) 0f else (ns - at) / 1e9f; at = ns; ripple = touch.rippleAt; mood = Brain.mood; typed = Brain.typed; words = Brain.words; scene = Brain.scene
+      face.step(clock(), touch, preview, panel.out); panel.pace(gap)
+      if (panel.moved()) shown++ } }
+  Canvas(m.graphicsLayer()) { shown; panel.draw(this, ink()) }
 }

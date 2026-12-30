@@ -42,6 +42,8 @@ class Showcase : ComponentActivity() {
             "watch" -> Watching(s, state)
             "morning" -> Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(Gap.m)) { MorningShow(s, state) }
             "bar" -> Bar(s)
+            "lights" -> LightsBoth(s, i.getStringExtra("pattern") ?: "face")
+            "lightcheck" -> LightCheck(s)
             "grids" -> Column(Modifier.fillMaxSize().background(sheet.paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(Gap.m)) { Groups(sheet) }
             "icons" -> Column(Modifier.fillMaxSize().background(sheet.paper).statusBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(Gap.m)) { Icons(sheet) }
             "menu" -> Scrim { Prefs(s.paper, null, {}) {} }
@@ -51,6 +53,28 @@ class Showcase : ComponentActivity() {
             else -> { val p = Page.entries.firstOrNull { it.name == page }; Scrim { Prefs(s.paper, p, {}, service) {} } }
           } } } } }
 }
+
+/** The same lights drawn the old way (one rounded square at a time, above) and by LightPanel (below), to compare pixels.
+ *  pattern: face (a still, settled face) or ramp (every brightness from 0 to 1 once). */
+@Composable private fun LightsBoth(s: Skin, pattern: String) {
+  val out = remember(pattern) { if (pattern == "ramp") FloatArray(COLS * ROWS) { it / (COLS * ROWS - 1f) } else LightFace().still(Pose()) }
+  val panel = remember { LightPanel() }
+  Column(Modifier.fillMaxSize().statusBarsPadding().padding(22.dp), Arrangement.spacedBy(Gap.m)) {
+    Canvas(Modifier.fillMaxWidth().aspectRatio(COLS / ROWS.toFloat())) { val sz = kotlin.math.min(size.width / COLS, size.height / ROWS); val ox = (size.width - sz * COLS) / 2; val oy = (size.height - sz * ROWS) / 2
+      for (j in 0 until ROWS) for (k in 0 until COLS) { val r = sz * .90f * out[j * COLS + k]; drawRoundRect(s.ink, androidx.compose.ui.geometry.Offset(ox + k * sz + (sz - r) / 2, oy + j * sz + (sz - r) / 2), androidx.compose.ui.geometry.Size(r, r), androidx.compose.ui.geometry.CornerRadius(r * .22f)) } }
+    Canvas(Modifier.fillMaxWidth().aspectRatio(COLS / ROWS.toFloat())) { panel.draw(this, s.ink, out) } } }
+
+/** Proof that the face's shortcuts (the feature bound, the air tables) change no light: many expressions at several
+ *  times, worked out with and without them. */
+@Composable private fun LightCheck(s: Skin) {
+  val poses = listOf(Pose(), Pose(joy = 1f, mw = 5.2f, curve = 2.4f, open = .7f), Pose(spin = 1f, mw = 3.4f), Pose(lx = 6f, ly = 4f, brow = 1f, bL = 1.5f, bR = -1f),
+    Pose(lx = -6.2f, ly = -3.4f, tilt = .3f, brow = 1f, bL = 1.3f, bR = 1.3f), Pose(hL = 4.5f, hR = 4.5f, w = 3f, open = 2.8f, mw = 5.4f, curve = -1.5f), Pose(lid = .42f, slope = .42f, mw = 3.6f),
+    Pose(x = -6.5f, y = -3.4f, tilt = -.13f, lx = 4.6f), Pose(hL = .42f, hR = .42f, joy = .85f), Pose(mx = 2.4f, my = 1f, curve = 2.6f, open = 1.9f, mw = 4.8f), Pose(joy = .5f, spin = .5f, brow = 1f, bL = -.9f, bR = 1.2f))
+  val result = remember { var worst = 0f; var n = 0
+    for (p in poses) for (t in listOf(2f, 517.3f, 4031.9f)) { val a = LightFace().still(p, t); val b = LightFace().apply { exhaustive = true }.still(p, t)
+      for (q in a.indices) worst = kotlin.math.max(worst, kotlin.math.abs(a[q] - b[q])); n++ }
+    "$n faces, largest difference in any light: ${"%.7f".format(worst)}" }
+  Column(Modifier.fillMaxSize().statusBarsPadding().padding(22.dp)) { BasicText(result, style = s.t(30, 800)) } }
 
 @Composable private fun Index(s: Skin) = Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(22.dp), Arrangement.spacedBy(Gap.s)) {
   BasicText("Showcase", Modifier.semantics { heading() }, s.page())
