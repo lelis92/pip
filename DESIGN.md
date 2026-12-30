@@ -37,12 +37,12 @@ Every group of options uses one component, `Options`. Each cell has the same wid
 
 - Two or three short values of one setting form a segmented bar (Writing first: Quiet | Normal | Chatty).
 - Everything else is a grid of two or three columns. The longest label, measured at the current font size, decides the count: three if it fits on one line, else two, else one. A count that fills every row wins (eight as four rows of two, not 3+3+2), then the fuller last row, then more columns (six as two rows of three).
-- An odd count is handled on purpose. Either a default option leads on a row of its own (`lead = true`: **Natural** above Sunny, Calm, Cheeky / Dry, Curious, Grumpy), or the short last row keeps the same cell width and sits in the middle (seeds: three, then two centred).
+- An odd count is handled on purpose. Either a default option leads on a row of its own (`lead = true`: the default on a row of its own above an even grid), or the short last row keeps the same cell width and sits in the middle (seeds: three, then two centred).
 - `Choice.ONE` for one answer, `Choice.MANY` for any number, `Choice.DO` when each cell is an action (our tunes).
 - Never use FlowRow with buttons as wide as their words. Never shrink the text to make a grid fit: use fewer columns.
 
 - Good: the five seeds as Sunflower Tulip Daisy / Fern Cactus, all cells 112 dp wide.
-- Bad: [Natural] [Sunny] [Calm] [Cheeky] [Dry] / [Curious] [Grumpy], each as wide as its word.
+- Bad: [Natural] [Sunny] [Calm] [Cheeky] / [Dry] [Curious], each as wide as its word. (Good: the six temperaments as Natural Sunny Calm / Cheeky Dry Curious.)
 
 ## 5. Pictures: one family on one grid
 

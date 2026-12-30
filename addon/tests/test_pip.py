@@ -156,6 +156,35 @@ def test_soul(tmp_path):
     assert soul.SOFT in soul.prompt(tmp_path, p, mood="tender")
 
 
+def test_temperament_not_mood(tmp_path):
+    """Grumpy is no longer a temperament: a saved one, and one an older phone still sends, become Dry. Moods come by themselves."""
+    from pipc import soul
+    import json as j
+    (tmp_path / "prefs.json").write_text(j.dumps({"temper": "grumpy", "reach": "quiet"}))
+    assert Store(tmp_path).prefs()["temper"] == "dry" and Store(tmp_path).prefs()["reach"] == "quiet"
+    assert Store(tmp_path).save_prefs({"temper": "grumpy"})["temper"] == "dry" and Store(tmp_path).save_prefs({"temper": "nonsense"})["temper"] == "dry"
+    assert "grumpy" not in soul.TEMPERS and soul.temper("grumpy") == "dry" and soul.temper(None) == "pip" and soul.temper("sunny") == "sunny"
+    p = Store(tmp_path).prefs(); assert "Deadpan" in soul.prompt(tmp_path, {"temper": "grumpy"}) and "Grumpy" not in soul.prompt(tmp_path, {"temper": "grumpy"})
+    assert "grumpy" in soul.MOODS, "an older phone may still send it as a passing mood"
+
+
+def test_between_us(tmp_path):
+    """What a message did between them travels as "us"; the phone decides what it does. Hurt shows in the words, never in the help."""
+    from pipc import soul
+    assert soul.marks("[[sad, unkind]] Ouch.") == {"mood": "sad", "us": "unkind"} and soul.feel("[[sad, unkind]] Ouch.") == ("sad", "Ouch.")
+    assert soul.marks("[[tender, hard day, unkind]] Oh.") == {"mood": "tender", "day": "hard day", "us": "unkind"} and soul.feel("[[tender, hard day, unkind]] Oh.") == ("tender", "Oh.")
+    assert soul.marks("[[happy, half-sorry]] Mm.") == {"mood": "happy", "us": "half sorry"} and soul.marks("[[happy, revenge]] x") == {"mood": "happy"}
+    assert soul.feel("[[thinking, unkind]] Yes.") == ("", "Yes."), "an unknown feeling with words is still never shown"
+    assert soul.BETWEEN in soul.FACE and "never unkind" in soul.BETWEEN and "Never insult them back" in soul.BETWEEN
+    p = {"temper": "dry", "own": True}
+    for m in ("cross", "hurt"):
+        line = soul.prompt(tmp_path, p, mood=m); assert soul.sore(m, "dry") in line and soul.MOODS[m] in line and "deadpan" in line and "{huff}" not in line
+    assert "fully and correctly" in soul.SORE["cross"] and "theatrical" in soul.sore("cross", "cheeky") and soul.sore("cross", "grumpy") == soul.sore("cross", "dry")
+    assert soul.SOFT in soul.prompt(tmp_path, p, mood="tender") and "huffy" not in soul.prompt(tmp_path, p, mood="tender")
+    assert "keep your self-respect" in soul.BETWEEN and "Don't apologise for yourself" in soul.BETWEEN
+    assert soul.CARE in soul.prompt(tmp_path, p) and soul.CARE not in soul.prompt(tmp_path, p | {"own": False}) and "never guess a day" in soul.CARE and "ask gently, once" in soul.CARE
+
+
 def test_kind_of_day():
     """The agent may name the kind of day after the feeling. Only known words leave the computer; an unknown one is dropped, never shown."""
     from pipc import soul

@@ -81,6 +81,9 @@ class RulesTest {
   @Test fun theRulesTheAppSendsAreTheSharedOnes() {
     val text = File("src/main/assets/mind-rules.md").readText()
     for (must in listOf("Lactose-free is not milk-free", "Something is done only when its tool result says so", "Say a warning once", "replaces", "<phone>")) assertTrue(must, text.contains(must))
+    // he cares: no more "don't bring it up", but bounded, never painful small talk, never an invented memory or day (FEELINGS.md)
+    assertFalse(text.contains("don't bring it up otherwise")); for (must in listOf("Caring", "only when the phone block offers it", "let it go", "Never invent a memory, a detail or a day", "ask gently, once", "A death or a break-up: only when they bring it up", "Meeting someone new")) assertTrue(must, text.contains(must))
+    val ts = File("src/main/java/com/arbos/pip/ThinkingService.kt").readText(); assertTrue("remember says what kind of thing it is", ts.contains("\"painful\"") && ts.contains("Minds.memory()"))
     assertFalse("the time must not be in the system text, or every call misses the cache", File("src/main/java/com/arbos/pip/ThinkingService.kt").readText().contains("ZonedDateTime.now()"))
   }
 }

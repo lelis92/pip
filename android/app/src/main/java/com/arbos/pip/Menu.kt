@@ -29,7 +29,7 @@ internal object Menu {
    * taps deep. When a setting moves, move it here too; when one is added, add it.
    */
   val index: Map<String, Page> = mapOf(
-    "Who answers" to Page.CHARACTER, "Mood" to Page.CHARACTER, "Keep me steady" to Page.CHARACTER,
+    "Who answers" to Page.CHARACTER, "Temperament" to Page.CHARACTER,
     "How often I write first" to Page.FIRST, "Quiet hours" to Page.FIRST, "Quiet from" to Page.FIRST, "Quiet until" to Page.FIRST,
     "Colour" to Page.LOOK, "Follow my phone" to Page.LOOK, "Sounds" to Page.LOOK, "Music" to Page.LOOK, "Vibration" to Page.LOOK, "Send voice messages" to Page.LOOK, "Movement" to Page.LOOK, "Dance to music" to Page.LOOK,
     "Put me on the home screen" to Page.BACKGROUND, "Make me your background" to Page.BACKGROUND, "Where I go" to Page.BACKGROUND,

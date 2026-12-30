@@ -90,7 +90,7 @@ object Looks {
       val z = now.atZone(zone); val two = t - 48 * 3_600_000L
       val chat = Brain.log.filter { it.text.isNotBlank() || it.card != null }.takeLast(16).map { LookRules.Line(it.at, it.mine, it.card?.title?.takeIf { _ -> it.text.isBlank() } ?: it.text, it.id.startsWith("look-")) }
       val sad = Brain.log.any { it.mine && it.at > two && Rules.shared.sad(it.text) }
-      rules.context(z, lang, Brain.you, p, Minds.notes.toList(), Bells.all.map { LookRules.Note(it.at, it.text) }, chat, said, s.said.isNotEmpty() && !s.answered, sad) to
+      rules.context(z, lang, Brain.you, p, Minds.notes.map { Minds.care.annotate(it, Minds.meta[it], z, asked = true) }, Bells.all.map { LookRules.Note(it.at, it.text) }, chat, said, s.said.isNotEmpty() && !s.answered, sad) to
         (said.map { it.text } + Brain.log.filter { !it.mine }.takeLast(3).map { it.text })
     }
     val soul = Store.app.assets.open("soul.md").bufferedReader().use { it.readText() }
@@ -106,6 +106,8 @@ object Looks {
       if (deliver && text != null) {
         keepSaid(said + LookRules.Said(t, text, slot.toEpochMilli()))
         OwnMind.wroteFirst(text, now.atZone(zone))
+        // what he asked about is never asked about again, here or in the chat
+        Minds.notes.filter { Minds.meta[it]?.kind in setOf("plan", "worry", "person", "pet") && Minds.care.mentioned(text, it) }.forEach { Minds.asked(it, true) }
         Brain.wrote(Msg("look-" + slot.toEpochMilli(), false, text, mood = out.mood))
       }
     }

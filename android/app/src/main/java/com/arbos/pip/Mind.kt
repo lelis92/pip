@@ -16,6 +16,8 @@ object OwnMind : Mind {
   val service = ThinkingService()
   private val gate = kotlinx.coroutines.sync.Mutex()
   private var artThisTurn: CardData? = null; private var feltThisTurn: String? = null
+  /** What the person said this turn, so a note's day comes from their own words; and the words after the feeling ([[sad, unkind]]). */
+  private var saidThisTurn = ""; private val marksThisTurn = mutableListOf<String>()
   private val jobs = mutableSetOf<Job>()
   private val approvals = mutableMapOf<String, CompletableDeferred<Boolean>>()
   fun waiting(id: String) = id in approvals
@@ -76,7 +78,7 @@ object OwnMind : Mind {
       // Marks a turn in progress. If the app is closed before it ends, Pip says so next time instead of leaving silence.
       Store.prefs.edit().putBoolean("ownPending", true).apply()
       try {
-        service.start(); artThisTurn = null; feltThisTurn = null
+        service.start(); artThisTurn = null; feltThisTurn = null; saidThisTurn = text; marksThisTurn.clear()
         if (Minds.plan == "trial" && Minds.days == 0) { Minds.explainTrial(); return@launch }
         if (Minds.limited) { Brain.jot("That's my thinking allowance for now. My reminders and your saved things are still here."); return@launch }
         val rules = Rules.shared
@@ -88,7 +90,9 @@ object OwnMind : Mind {
         eyes?.told?.let { Brain.jot(it) }; if (eyes != null) Looking.start(held)
         val looked = eyes != null || Looking.recent(messages)
         val tier = if (Drawing.tier(text) == "hard" || rules.careful(text, lastSaid(messages)) || looked && Eyes.rules.risky(text)) "hard" else "everyday"
-        val phone = rules.phoneBlock(java.time.ZonedDateTime.now(), Minds.lang!!, rules.how(text)).removeSuffix("</phone>") + OwnSelf.mood(Heart.feel) + Lists.index(text) + "</phone>"
+        // one thing he remembers, when the phone allows it now (Care.kt); never on a hard or busy message, and never while he is cross
+        val nowZ = java.time.ZonedDateTime.now(); val asked = Minds.careTurn(text, rules.careful(text, lastSaid(messages)), rules.sad(text), rules.detail(text), Heart.soreNow == "cross", eyes != null, nowZ)
+        val phone = rules.phoneBlock(nowZ, Minds.lang!!, rules.how(text)).removeSuffix("</phone>") + OwnSelf.mood(Heart.feel, Brain.temper) + (asked?.let { " " + Minds.care.offer(it, Minds.meta[it]!!, nowZ) } ?: "") + Lists.index(text) + "</phone>"
         messages.put(block("user", JSONArray().apply { if (text.isNotBlank() || eyes == null) put(text(text)); eyes?.blocks?.forEach { put(it) }; put(text(if (eyes != null) eyes.note + " " + phone else phone)) }))
         val done = mutableListOf<Pair<String, Boolean>>()
         var shown = round(messages, tier, done) ?: return@launch
@@ -109,6 +113,9 @@ object OwnMind : Mind {
         // the pages he used become small links under the answer; their words are not kept
         val (said, links) = Web.sources(shown)
         val id = "own-" + Seal.id(); answer = Msg(id, false, said, card = artThisTurn, links = links.ifEmpty { null }, mood = feltThisTurn)
+        // what the message did between them, and the kind of day: before he says it, so his face already carries it
+        marksThisTurn.distinct().forEach { w -> if (w in Inner.DAYS) Heart.told(w) else Heart.between(w) }
+        if (asked != null) Minds.asked(asked, Minds.care.mentioned(said, asked))
         // the picture goes back into his face now, which comes back already with the feeling of the answer
         if (Looking.lights != null || Life.reading) { dim = Looking.dim; Brain.tone = feltThisTurn ?: ""; Brain.toneAt = System.currentTimeMillis(); Brain.mood = Mood.IDLE }
         Looking.answered(); val kept = Lists.settle(Eyes.rules.settle(settleWeb(messages), seen)); keepHistory(if (kept.length() > 32) trimHistory(kept, 24) ?: kept else kept); service.refresh()
@@ -146,7 +153,7 @@ object OwnMind : Mind {
     val held = mutableListOf<String>(); val before = done.size
     repeat(6) { step ->
       Brain.mood = Mood.THINK
-      val (raw, calls) = service.think(messages, tier); val (felt, said) = OwnSelf.split(raw); if (felt != null) feltThisTurn = felt
+      val (raw, calls) = service.think(messages, tier); val (felt, said) = OwnSelf.split(raw); if (felt != null) feltThisTurn = felt; marksThisTurn += feelings.marks(raw)
       val content = JSONArray(); if (said.isNotBlank()) content.put(text(said)); calls.forEach { content.put(it) }
       if (content.length() == 0 && step == 0) throw ThinkingService.Failure("provider_stream")
       // Nothing more to say after the tools is fine: the held words, or the plain fallback, are what they see, and what the chat keeps.
@@ -181,8 +188,8 @@ object OwnMind : Mind {
         Brain.take("own-art-" + Seal.id(), JSONObject().put("k", "card").put("card", raw))
         "The drawing is on this phone's lights. No image file was made." to true
       }
-      "remember" -> { require("note" in keys && keys.all { it in setOf("note", "replaces") }); val note = a.getString("note").also { require(it.isNotBlank() && it.length <= 2000) }
-        Minds.remember(note, a.optString("replaces").takeIf { "replaces" in keys }) to true }
+      "remember" -> { require("note" in keys && keys.all { it in setOf("note", "replaces", "kind") }); val note = a.getString("note").also { require(it.isNotBlank() && it.length <= 2000) }
+        Minds.remember(note, a.optString("replaces").takeIf { "replaces" in keys }, a.optString("kind").ifEmpty { null }, saidThisTurn) to true }
       "remind", "watch", "morning" -> Jobs.act(call.getString("name"), a)
       "lists", "track" -> Lists.act(call.getString("name"), a)
       else -> "That action is unavailable. Nothing was sent, paid, posted or deleted." to false
@@ -220,7 +227,7 @@ object OwnMind : Mind {
     cancel(); gate.lock()
     try {
       // the service forgets the wake schedule and the phone's push address with the account
-      Looks.forget(); Jobs.forget(); service.deleteAccount(); Store.ownAccount = null; Minds.notes.clear(); Minds.saveNotes(); historyFile.delete(); Lists.forget()
+      Looks.forget(); Jobs.forget(); service.deleteAccount(); Store.ownAccount = null; Minds.notes.clear(); Minds.meta.clear(); Minds.saveNotes(); Minds.forgetCare(); historyFile.delete(); Lists.forget()
       Store.prefs.edit().remove("trialStart").remove("plan").remove("mindLang").remove("ownPending").remove("serverDays").remove("fairUse").remove("trialExplained").remove("trialTomorrowSeen").apply()
       Brain.log.clear(); Store.save(Brain.log); Brain.shown = null
       if (Store.device != null) { Minds.startAgent(); Store.dropOwnChat(); return }
@@ -243,6 +250,22 @@ object Minds {
   val days get() = serverDays
   val limited get() = fraction <= 0f
   val notes = mutableStateListOf<String>()
+  /** What goes with each note (Care.Meta): when it was said, its day, its kind, whether he asked. Kept beside the notes and removed with them. */
+  val meta = mutableStateMapOf<String, Care.Meta>()
+  val care by lazy { Care(Store.app.assets.open("feelings.json").bufferedReader().use { it.readText() }) }
+  /** The notes as the model reads them: each with the phone's day and marks (Care.annotate). */
+  fun memory(now: java.time.ZonedDateTime = java.time.ZonedDateTime.now()) = notes.joinToString("\n") { care.annotate(it, meta[it], now) }
+  /** A note changed in What I remember keeps when it was said; its day is worked out again from the new words. */
+  fun edit(i: Int, text: String) { if (i !in notes.indices) return; val old = notes[i]; notes[i] = text; meta.remove(old)?.let { meta[text] = care.edited(it, text, java.time.ZonedDateTime.now()) }; saveNotes() }
+  /** The one thing he may ask about in this message, or null; offering it is counted at once (Care.pick). */
+  fun careTurn(text: String, careful: Boolean, sad: Boolean, detail: Boolean, cross: Boolean, file: Boolean, now: java.time.ZonedDateTime): String? { val p = Store.prefs; val t = now.toInstant().toEpochMilli()
+    val start = care.conversation(p.getLong("careTurn", 0), p.getLong("careStart", 0), t); p.edit().putLong("careTurn", t).putLong("careStart", start).apply()
+    val words = Regex("\\p{L}+").findAll(text).count()
+    val n = care.pick(notes.mapNotNull { n -> meta[n]?.let { n to it } }, now, Care.Turn(careful, sad, detail, cross, words, file), start, p.getLong("careOffer", 0)) ?: return null
+    meta[n] = meta[n]!!.let { it.copy(offers = it.offers + 1) }; p.edit().putLong("careOffer", t).apply(); saveNotes(); return n }
+  /** He was offered [note]; if his reply took it up, it is never offered again. */
+  fun asked(note: String, mentioned: Boolean) { if (mentioned) meta[note]?.let { meta[note] = it.copy(raised = System.currentTimeMillis()); saveNotes() } }
+  fun forgetCare() { Store.prefs.edit().remove("careTurn").remove("careStart").remove("careOffer").remove("mindNoteMeta").apply() }
   /** trial, tester, paid or inactive, as the service last said. Only a trial counts days. */
   var plan by mutableStateOf("trial")
   /** The language Pip last answered in, so a short "ok" keeps it. */
@@ -252,18 +275,19 @@ object Minds {
     // The app was closed while Pip was thinking: say so, rather than leave their message unanswered.
     if (isOwn && Store.prefs.getBoolean("ownPending", false)) { Store.prefs.edit().remove("ownPending").apply(); Brain.jot(Rules.shared.fallback(lang ?: Rules.shared.startLanguage(), "lost")) }
     if (BuildConfig.OWN_MIND) OwnMind.scrubHistory()
-    notes.clear(); val a = JSONArray(Store.prefs.getString("mindNotes", "[]")); repeat(a.length()) { notes.add(a.getString(it)) }; Welcome.load() }
+    notes.clear(); val a = JSONArray(Store.prefs.getString("mindNotes", "[]")); repeat(a.length()) { notes.add(a.getString(it)) }
+    meta.clear(); meta.putAll(Care.Meta.read(Store.prefs.getString("mindNoteMeta", null)).filterKeys { it in notes }); Welcome.load() }
   /** Just Pip thinks from now on. The agent's chat and connection wait as they are; what it sends meanwhile waits at the relay. */
   fun startOwn() { check(BuildConfig.OWN_MIND); OwnMind.cancel(); Link.close(); if (!isOwn) Brain.swapChat(true); isOwn = true; if (!Store.prefs.contains("trialStart")) Store.prefs.edit().putLong("trialStart", System.currentTimeMillis()).apply(); Brain.paired = true; Brain.own = true; Brain.aside.addAll(Brain.log.filter { it.open }.map { it.id })
     if (Brain.log.isEmpty() && Store.device != null) Brain.jot("Here I am, thinking on my own. Your agent's chat waits for you in How I think."); Brain.rest(); Looks.plan() }
   /** Back to the agent with the saved connection: its chat comes back, then whatever it sent meanwhile. No new link. */
   fun startAgent() { check(Store.device != null); Looks.stop(); OwnMind.cancel(); if (isOwn) Brain.swapChat(false); isOwn = false; Brain.own = Store.prefs.getBoolean("own", true); Brain.paired = true; Brain.aside.addAll(Brain.log.filter { it.open }.map { it.id }); Link.open(); Bells.sync(); Brain.rest() }
-  fun saveNotes() { Store.prefs.edit().putString("mindNotes", JSONArray(notes).toString()).apply() }
+  fun saveNotes() { Store.prefs.edit().putString("mindNotes", JSONArray(notes).toString()).putString("mindNoteMeta", Care.Meta.write(meta, notes)).apply() }
   /** A new note; one it replaces (same words, ignoring case and spaces) goes, so an old preference can't come back. */
-  fun remember(note: String, replaces: String?): String {
+  fun remember(note: String, replaces: String?, kind: String? = null, said: String = ""): String {
     val old = replaces?.trim().orEmpty(); var gone = false
     if (old.isNotEmpty()) gone = notes.removeAll { it.trim().equals(old, ignoreCase = true) }
-    if (note !in notes) notes.add(note); saveNotes()
+    if (note !in notes) notes.add(note); meta[note] = care.meta(note, kind, said, java.time.ZonedDateTime.now()); saveNotes()
     return if (old.isNotEmpty() && !gone) "Saved on this phone. No older note had exactly those words, so nothing else changed." else if (gone) "Saved on this phone, and the older note is gone." else "Saved on this phone."
   }
   fun explainTrial() { if (!Store.prefs.getBoolean("trialExplained", false)) { Store.prefs.edit().putBoolean("trialExplained", true).apply(); Brain.jot("My free days are over, but I'm still here. To think, I need a plan or your own agent.") } }

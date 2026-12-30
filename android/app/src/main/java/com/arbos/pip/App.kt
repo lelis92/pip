@@ -327,11 +327,12 @@ private fun stateOf(p: Page, snags: Int, looked: String): String { val clock = {
         WayOut(BACK, "Back", s) { page = Menu.back(at) } } } } }
 
 @Composable private fun CharacterPage(s: Skin) {
-  if (Minds.isOwn) BasicText("My own small self. My memories stay on this phone.", style = s.line())
+  if (Minds.isOwn) BasicText("My own small self. My memories are kept on this phone.", style = s.line())
   else Toggle("Who answers", Brain.own, s, if (Brain.own) "My character, with your agent's memory." else "Your agent, as it is everywhere else.", a = "Pip", z = "My agent") { Brain.own = it; Brain.tellPrefs() }
-  if (Brain.own) Setting("Mood", s, if (Brain.temper == "pip") "My mood drifts with the day, and with you." else if (Heart.steady) "I stay just like this." else "I start here. Our days move me a little.", wide = true,
-    control = { Options(Speech.tempers.map { it.second }, s, { Speech.tempers[it].first == Brain.temper }, lead = true) { Brain.become(Speech.tempers[it].first) } })
-  if (Brain.own && Brain.temper != "pip") Toggle("Keep me steady", Heart.steady, s, if (Heart.steady) "Only sad news still makes me go gentle." else "I wander off a little, then come back.") { Heart.keepSteady(it) } }
+  // who he is at heart; his moods come by themselves, and nobody can set those
+  if (Brain.own) Setting("Temperament", s, temperLine(Brain.temper), wide = true, info = Info("My moods", listOf("This is who I am at heart.", "My mood comes from our days, and from you.", "Be unkind and I may sulk a while. A real sorry helps.", "Whatever my mood, I still help properly.")),
+    control = { Options(Speech.tempers.map { it.second }, s, { Speech.tempers[it].first == Brain.temper }) { Brain.become(Speech.tempers[it].first) } }) }
+private fun temperLine(k: String) = when (k) { "sunny" -> "I look for the bright side first."; "calm" -> "Slow and soft, with room to breathe."; "cheeky" -> "A little mischief, always kindly."; "dry" -> "Deadpan, and fonder than I let on."; "curious" -> "Full of questions about everything."; else -> "Just me, as I come." }
 /** The pictures he kept, newest first. */
 @Composable private fun KeptPage(s: Skin) { val day = remember { java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()) }
   if (Heart.kept.isEmpty()) BasicText("Nothing kept yet. When we do something together, I keep a picture of it here.", style = s.line())
