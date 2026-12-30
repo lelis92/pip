@@ -25,10 +25,13 @@ object Speech {
     "curious" -> Pose(hL = 3.1f, hR = 4.2f, lx = 1.2f, mw = 2.4f, curve = .5f, brow = 1f, bL = .1f, bR = 1.2f, tilt = -.09f); "calm" -> Pose(lid = .16f, mw = 3.6f, curve = 1f); "surprised" -> Pose(hL = 4.5f, hR = 4.5f, w = 2.8f, mw = 1.9f, curve = 0f, open = .7f, brow = 1f, bL = 1.4f, bR = 1.4f)
     "shy" -> Pose(ly = 2.4f, lx = -2.4f, lid = .15f, mw = 2.2f, curve = 1.1f, mx = -.8f, tilt = .09f, y = .5f); "concerned" -> Pose(slope = -.34f, lid = .22f, mw = 2.6f, curve = -.6f, brow = 1f, bL = .7f, bR = .7f); "sad" -> Pose(slope = -.42f, lid = .32f, ly = 1.7f, mw = 2.8f, curve = -1.4f, y = .7f)
     "annoyed" -> Pose(slope = .36f, lid = .32f, mw = 3.2f, curve = -1f, brow = 1f, bL = -.8f, bR = -.8f); "sleepy" -> Pose(lid = .52f, mw = 2.2f, curve = .2f, y = .8f, tilt = .05f); else -> Pose() }
-  val tempers = listOf("pip" to "Natural", "sunny" to "Sunny", "calm" to "Calm", "cheeky" to "Cheeky", "dry" to "Dry", "curious" to "Curious", "grumpy" to "Grumpy")
-  /** What a temperament does to any resting face. */
+  /** The temperaments a person may choose: characters, never moods. Grumpy was one until 0.26 and is now Dry (Feelings.temper). */
+  val tempers = listOf("pip" to "Natural", "sunny" to "Sunny", "calm" to "Calm", "cheeky" to "Cheeky", "dry" to "Dry", "curious" to "Curious")
+  /** What a temperament or a passing mood does to any resting face. Cross: brows down, a small pout. Hurt: a lowered look, coming round. */
   fun lean(p: Pose, k: String): Pose = when (k) { "sunny" -> p.copy(curve = p.curve + .9f, mw = p.mw + .5f, hL = p.hL + .2f, hR = p.hR + .2f); "calm" -> p.copy(lid = maxOf(p.lid, .24f), curve = p.curve * .8f, lx = p.lx * .5f, x = p.x * .5f); "cheeky" -> p.copy(lid = maxOf(p.lid, .12f), mx = p.mx + 1.3f, curve = p.curve + .4f, brow = 1f, bL = -.1f, bR = 1f, tilt = p.tilt + .04f)
-    "dry" -> p.copy(lid = maxOf(p.lid, .4f), curve = -.05f, mw = p.mw * .85f, joy = 0f, lx = p.lx * .7f); "curious" -> p.copy(hR = p.hR + .7f, hL = p.hL + .1f, brow = 1f, bL = .2f, bR = 1f, tilt = p.tilt - .05f, lx = p.lx * 1.25f); "grumpy" -> p.copy(slope = .34f, lid = maxOf(p.lid, .28f), curve = -.9f, mw = p.mw * .85f, joy = 0f, brow = 1f, bL = -.7f, bR = -.7f); else -> p }
-  fun pitch(k: String) = when (k) { "sunny" -> 1.08f; "calm" -> .9f; "cheeky" -> 1.05f; "dry" -> .84f; "curious" -> 1.12f; "grumpy" -> .74f; else -> 1f }
+    "dry" -> p.copy(lid = maxOf(p.lid, .4f), curve = -.05f, mw = p.mw * .85f, joy = 0f, lx = p.lx * .7f); "curious" -> p.copy(hR = p.hR + .7f, hL = p.hL + .1f, brow = 1f, bL = .2f, bR = 1f, tilt = p.tilt - .05f, lx = p.lx * 1.25f); "grumpy" -> p.copy(slope = .34f, lid = maxOf(p.lid, .28f), curve = -.9f, mw = p.mw * .85f, joy = 0f, brow = 1f, bL = -.7f, bR = -.7f)
+    "cross" -> p.copy(slope = .3f, lid = maxOf(p.lid, .24f), curve = -.6f, mw = maxOf(p.mw * .8f, 2.8f), mx = p.mx - .8f, joy = 0f, brow = 1f, bL = -.8f, bR = -.5f, lx = p.lx * .5f, tilt = p.tilt - .03f)
+    "hurt" -> p.copy(slope = -.2f, lid = maxOf(p.lid, .26f), ly = p.ly + 1.5f, lx = p.lx * .4f - .8f, curve = -.25f, mw = p.mw * .75f, joy = 0f, brow = 0f, y = p.y + .3f, tilt = p.tilt + .03f); else -> p }
+  fun pitch(k: String) = when (k) { "sunny" -> 1.08f; "calm" -> .9f; "cheeky" -> 1.05f; "dry" -> .84f; "curious" -> 1.12f; "grumpy" -> .74f; "cross" -> .8f; "hurt" -> .86f; else -> 1f }
   fun hello(k: String) = when (k) { "sunny" -> "Oh, this is nice"; "calm" -> "Easy now"; "cheeky" -> "You asked for it"; "dry" -> "Thrilling"; "curious" -> "What's that over there?"; "grumpy" -> "Fine"; else -> "Just me" }
 }

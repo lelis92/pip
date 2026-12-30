@@ -106,7 +106,7 @@ class LookRules(json: String, private val rules: Rules) {
     val data = buildString {
       append("Now: ${now.format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy, HH:mm", Locale.ENGLISH))}, ${z.id}.\n")
       append("Their name: ${name.ifBlank { "unknown" }}.\n")
-      append("\nNotes about them:\n"); append(notes.takeLast(30).joinToString("\n") { "- " + clean(it, 200) }.ifEmpty { "nothing yet" })
+      append("\nNotes about them:\n"); append(notes.takeLast(30).joinToString("\n") { "- " + clean(it, 300) }.ifEmpty { "nothing yet" })
       append("\n\nReminders on this phone:\n"); append(bells.filter { it.at > now.toInstant().toEpochMilli() }.sortedBy { it.at }.take(12).joinToString("\n") { "- ${day(it.at, z, now)}: ${clean(it.text, 160)} (rings by itself then)" }.ifEmpty { "none" })
       append("\n\nYour chat lately (oldest first):\n"); append(chat.takeLast(16).joinToString("\n") { "- ${day(it.at, z, now)}, ${if (it.mine) "they" else if (it.first) "you (writing first)" else "you"}: ${clean(it.text, 300)}${when_(it.at, it.text, now)}" }.ifEmpty { "nothing yet" })
       append("\n\nYou wrote first lately:\n"); append(said.takeLast(8).joinToString("\n") { "- ${day(it.at, z, now)}: ${clean(it.text, 300)}" }.ifEmpty { "nothing yet" })

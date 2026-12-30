@@ -31,7 +31,7 @@ object Brain {
   var own by mutableStateOf(true); var temper by mutableStateOf("pip"); var tone by mutableStateOf(""); var toneAt = 0L; var vowel = 'a'; var mark = '.'; var fresh = false
   private var telling: Job? = null
   fun tellPrefs() { keepPrefs(); Looks.plan(); telling?.cancel(); telling = scope.launch { delay(900); telling = null; Link.send(JSONObject().put("k", "prefs").put("reach", reach).put("quiet", quiet).put("from", from).put("to", to).put("own", own).put("temper", temper)) } }
-  fun become(k: String) { temper = k; Tips.used("temper"); tone = ""; tellPrefs(); if (mood == Mood.SLEEP) mood = Mood.IDLE; feeling?.cancel(); status = Speech.hello(k) }
+  fun become(k: String) { temper = feelings.temper(k); Tips.used("temper"); tone = ""; tellPrefs(); if (mood == Mood.SLEEP) mood = Mood.IDLE; feeling?.cancel(); status = Speech.hello(k) }
   private fun keepPrefs() = Store.prefs.edit().putString("reach", reach).putBoolean("quiet", quiet).putInt("from", from).putInt("to", to).putBoolean("own", own).putString("temper", temper).apply()
   fun rename(n: String) { Store.prefs.edit().apply { if (n.isBlank()) remove("name") else putString("name", n.trim().take(40)) }.apply(); nameHost(); rest() }
   private fun nameHost() { host = computerName(Store.prefs.getString("name", null) ?: Store.device?.host ?: "your computer") }
@@ -66,12 +66,12 @@ object Brain {
   fun later(m: Msg) { if (demo != null) { demo = null; mood = Mood.IDLE; return rest() }; aside.add(m.id); if (focus == m.id) focus = null; charge = 0f; mood = Mood.IDLE; rest() }
   fun recall() { aside.clear(); glyph = if (ask?.ask?.approval == true) "key" else "ask"; rest() }
 
-  fun wake() { if (log.isEmpty()) { log.addAll(Store.load()); mend() }; Minds.load(); NotificationOptions.load(); Lapse.sweep(); Colours.start(); paired = Store.device != null || Minds.isOwn; Store.prefs.run { reach = getString("reach", "normal")!!; quiet = getBoolean("quiet", true); from = getInt("from", 22); to = getInt("to", 8); own = if (Minds.isOwn) true else getBoolean("own", true); temper = getString("temper", "pip")!!; you = getString("you", "")!!; halfHush = getLong("halfHush", 0) }; nameHost(); Heart.load(); Heart.loadKept(); shown = log.lastOrNull { !it.mine && it.ask == null && !it.open && it.done != "Seen" }?.id; rest(); if (!Welcome.active) Meet.load() }
+  fun wake() { if (log.isEmpty()) { log.addAll(Store.load()); mend() }; Minds.load(); NotificationOptions.load(); Lapse.sweep(); Colours.start(); paired = Store.device != null || Minds.isOwn; Store.prefs.run { reach = getString("reach", "normal")!!; quiet = getBoolean("quiet", true); from = getInt("from", 22); to = getInt("to", 8); own = if (Minds.isOwn) true else getBoolean("own", true); temper = feelings.temper(getString("temper", "pip")); if (temper != getString("temper", "pip")) edit().putString("temper", temper).apply(); you = getString("you", "")!!; halfHush = getLong("halfHush", 0) }; nameHost(); Heart.load(); Heart.loadKept(); shown = log.lastOrNull { !it.mine && it.ask == null && !it.open && it.done != "Seen" }?.id; rest(); if (!Welcome.active) Meet.load() }
   val night get() = Calendar.getInstance().get(Calendar.HOUR_OF_DAY).let { it >= 23 || it < 6 }
   private val calmMoods = listOf(Mood.IDLE, Mood.PEEK, Mood.SLEEP, Mood.POKED, Mood.GLAD, Mood.DIZZY, Mood.WORRY, Mood.LIFT, Mood.EAT, Mood.PURR, Mood.SHRUG, Mood.PLAY)
   fun rest() { charge = 0f
     mood = when { mood == Mood.HEAR && Voice.on -> Mood.HEAR; ask != null -> Mood.ASK; busy -> Mood.THINK; typed >= 0 -> Mood.LISTEN; else -> Mood.IDLE }
-    status = when { Minds.isOwn -> if (busy) "Thinking" else "Here"; !paired -> "Pip"; Meet.on -> "Nice to meet you"; ask != null -> "Waiting for you"; busy -> "Working on it"; !linked || online != true -> computerLine; night -> "Up late, are we"; else -> if (temper == "pip") Heart.line() else "Here" }; Heart.drift() }
+    status = when { Minds.isOwn -> if (busy) "Thinking" else Heart.line(); !paired -> "Pip"; Meet.on -> "Nice to meet you"; ask != null -> "Waiting for you"; busy -> "Working on it"; !linked || online != true -> computerLine; night -> "Up late, are we"; else -> Heart.line() }; Heart.drift() }
 
   // ---- a passing feeling, then back to whatever is true
   private var feeling: Job? = null
@@ -143,7 +143,7 @@ object Brain {
     if (mood in calmMoods || mood == Mood.THINK) { if (was == false && on) feel(Mood.GLAD, 1800, "There you are") else settle() } }
   private fun put(m: Msg) { val i = log.indexOfFirst { it.id == m.id }; if (i >= 0) log[i] = m else { log.add(m); while (log.size > 400) log.removeAt(0) }; Store.save(log) }
 
-  fun take(id: String, o: JSONObject) { Heart.heard(o, front); when (o.optString("k")) {
+  fun take(id: String, o: JSONObject) { Heart.heard(o, front); Heart.heardUs(o.optString("of").ifEmpty { id }, o); when (o.optString("k")) {
     "bye" -> { loadConnection(); computer.bye(o.optString("why"), o.optLong("at"), android.os.SystemClock.elapsedRealtime()); saveConnection(); refreshComputer() }
     "doing" -> does(o.getString("text"))
     "half" -> { half = Half(o.getString("v"), o.optString("of"), o.optString("new"), o.optString("how"), o.optString("what")); oldHalf = false; o.optString("of").takeIf { it in listOf("Codex", "Hermes") }?.let { Store.prefs.edit().putString("agentKind", it).apply() }; if (!Store.prefs.getBoolean("computerTipSeen", false)) keepTip = ComputerHelp.tip(o.optString("keep")) }
@@ -157,7 +157,7 @@ object Brain {
       if (fin) put(m) else { val i = log.indexOfFirst { it.id == of }; if (i >= 0) log[i] = m }
       growing = if (fin) null else of; if (old != null && front && Play.on == null) unfold() else if (fin) arrived(m) }
     "host" -> Store.device?.let { d -> Store.device = Device(d.secret, d.relay, o.getString("name")); nameHost() }
-    "prefs" -> if (telling == null) { reach = o.getString("reach"); quiet = o.getBoolean("quiet"); from = o.getInt("from"); to = o.getInt("to"); own = o.optBoolean("own", true); temper = o.optString("temper", "pip"); keepPrefs() }
+    "prefs" -> if (telling == null) { reach = o.getString("reach"); quiet = o.getBoolean("quiet"); from = o.getInt("from"); to = o.getInt("to"); own = o.optBoolean("own", true); temper = feelings.temper(o.optString("temper", "pip")); keepPrefs() }
     "card" -> { val c = CardData(o.getJSONObject("card")); val m = Msg(id, false, o.optString("text"), o.optLong("at", System.currentTimeMillis()), card = c); put(m); reveal?.cancel(); queue.clear(); words = 9999; shown = id
       if (c.waits) { Voice.cancel(); mood = Mood.ASK; rest() } else if (front) feel(Mood.GLAD, 1500, "For you"); if (!front) Notes.show(m) }
     "ask" -> { val yes = o.getString("kind") == "approval"; val a = o.getJSONArray(if (yes) "actions" else "choices")
@@ -201,12 +201,14 @@ object Brain {
         while (true) { val m = log.firstOrNull { it.id == shown }; val t = plain(m?.text ?: ""); val n = Speech.beats(t); if (words < n.size) { idle = 0; val from = if (words == 0) 0 else n[words - 1]; tone = m?.mood ?: tone; mark = Speech.mood(t, from); vowel = Speech.vowel(t.substring(from, n[words])); fresh = from == 0 || t.substring(0, from).trimEnd().last() in ".?!\n"; words++; delay(Speech.pause(t, n[words - 1], n.size)) } else if (growing == shown && idle < 200) { idle++; delay(100) } else break }
         words = 9999; if (queue.isNotEmpty()) delay(1300) }
       toneAt = System.currentTimeMillis(); Heart.toned(tone)
-      if (mood == Mood.SPEAK) { if (proud) { proud = false; mood = Mood.GLAD; status = "That was a big one"; delay(3200) } else delay(400); rest() } } }
+      // a real sorry, once he has said so: he comes round, glad, with a small sound
+      if (Heart.madeUp && (mood == Mood.SPEAK || mood in calmMoods)) { Heart.madeUp = false; feeling?.cancel(); mood = Mood.GLAD; status = "Friends again"; glyph = "heart"; sentTick++; delay(2800); rest() }
+      else if (mood == Mood.SPEAK) { if (proud) { proud = false; mood = Mood.GLAD; status = "That was a big one"; delay(3200) } else delay(400); rest() } } }
 
   // ---- what goes out
   const val SHOW = "Show me what you can do"
   fun tell(raw: String, print: String? = null, secs: Int = 0) { Life.heard(raw); if (raw == SHOW) return showOff(); if (held == null && Singing.request(raw.trim())) { typed = -1; return }; Hands.resume(); val h = held; if (Minds.isOwn && h?.file != null && !Eyes.can(h)) { held = null; jot(Eyes.rules.said(Minds.lang ?: "en", "cannot")); return }; val t = listOfNotNull(raw.trim().ifEmpty { null }, h?.text).joinToString("\n"); if (t.isEmpty() && h?.file == null) return
-    if (Meet.on) Meet.end(quiet = true); if (print != null) Tips.used("voice"); if (h?.file != null) Tips.used(if (h.print == null) "photo" else "voice"); focus = null
+    if (Meet.on) Meet.end(quiet = true); Heart.before(t); if (print != null) Tips.used("voice"); if (h?.file != null) Tips.used(if (h.print == null) "photo" else "voice"); focus = null
     val id = Seal.id(); val o = JSONObject().put("k", "say").put("text", t).put("feel", Heart.feel); if (h?.file != null) o.put("files", org.json.JSONArray().put(Link.sendFile(h.file, h.name, h.mime ?: "application/octet-stream")))
     held = null; typed = -1; queue.clear(); reveal?.cancel(); words = 9999; put(Msg(id, true, t, file = h?.file?.path, name = h?.name, mime = h?.mime, print = h?.print ?: print, secs = h?.secs ?: secs)); if (Minds.isOwn) { OwnMind.tell(t, h); return } else Link.send(o, id)
     if (paired && online != false) work(true) else rest() }
@@ -241,7 +243,7 @@ object Brain {
   fun whim() { val t = System.currentTimeMillis(); if (Life.now != null || mood != Mood.IDLE || !front || !paired || online == false || calm || night || held != null || scene != null || waiting > 0 || Play.on != null || Party.on || t - whimAt < 150_000) return
     // the first time for each is not left to chance
     if (!met("ball")) { whimAt = t; return game() }; if (Kept.mention()) { whimAt = t; return }; if (Heart.kept.isNotEmpty() && !met("kept")) { whimAt = t; return recollect() }
-    val m = Heart.lean; val ball = when (m) { "cheeky", "sunny" -> .6f; "calm", "grumpy", "dry" -> .1f; else -> .35f }; val r = kotlin.random.Random.nextFloat()
+    val m = Heart.lean; val ball = when (m) { "cheeky", "sunny" -> .6f; "calm", "grumpy", "dry" -> .1f; "cross", "hurt" -> 0f; else -> .35f }; val r = kotlin.random.Random.nextFloat()
     if (r < ball) { whimAt = t; game() } else if (r < ball + .3f && Heart.kept.isNotEmpty()) { whimAt = t; recollect() } }
   private fun met(k: String) = Store.prefs.getBoolean("met_$k", false).also { if (!it) Store.prefs.edit().putBoolean("met_$k", true).apply() }
   fun recollect() { val c = CardData(Heart.kept.random()); feeling?.cancel(); memory = c; status = "I kept this"; feeling = scope.launch { delay(2300); status = c.title; delay(2600); memory = null; delay(700); rest() } }
@@ -249,7 +251,7 @@ object Brain {
   fun back() { val t = System.currentTimeMillis(); val was = Store.prefs.getLong("seenAt", t); if (t - was > 5 * 3_600_000L && paired && ask == null && missed == null && mood in calmMoods) { Heart.felt(j = .10f); val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY); feel(Mood.GLAD, 1900, dear(if (h in 5..10) "Morning" else if (h in 18..22) "Evening" else "There you are")) } }
   fun away() { memory = null; Store.prefs.edit().putLong("seenAt", System.currentTimeMillis()).apply() }
   fun shaken() { Heart.felt(j = -.05f, p = .1f); feel(Mood.DIZZY, 2600, "Easy") }
-  fun purr(on: Boolean) { if (on && mood in calmMoods) { feeling?.cancel(); mood = Mood.PURR; status = "Mmm" } else if (!on && mood == Mood.PURR) { Heart.felt(j = .22f); Tips.used("rub"); feel(Mood.GLAD, 900) } }
+  fun purr(on: Boolean) { if (on && mood in calmMoods) { feeling?.cancel(); mood = Mood.PURR; status = "Mmm" } else if (!on && mood == Mood.PURR) { Heart.soothe(); Heart.felt(j = .22f); Tips.used("rub"); feel(Mood.GLAD, 900) } }
   fun lifted() { if (mood == Mood.SLEEP || mood == Mood.IDLE) feel(Mood.LIFT, 2600, if (night) "Still up?" else "Oh, hello") }
   fun faceDown(down: Boolean) { if (down) { if (mood in calmMoods) { feeling?.cancel(); mood = Mood.SLEEP; status = "Hushed" } } else if (mood == Mood.SLEEP) feel(Mood.LIFT, 1200, "I'm up") }
   fun nudge() { if (mood == Mood.SLEEP && !Motion.faceDown) rest() }

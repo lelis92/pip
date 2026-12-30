@@ -104,7 +104,7 @@ class Showcase : ComponentActivity() {
 
 /** Every group of options in the games, the first minute and the settings, drawn with the one shared component. */
 @Composable private fun Groups(s: Skin) { var mood by remember { mutableIntStateOf(3) }; var seed by remember { mutableIntStateOf(1) }; val wants = remember { mutableStateListOf("Mail") }; var shape by remember { mutableIntStateOf(1) }
-  Setting("Mood", s, "Seven, Natural on its own row.", wide = true, control = { Options(Speech.tempers.map { it.second }, s, { it == mood }, lead = true) { mood = it } })
+  Setting("Temperament", s, "Six, two rows of three.", wide = true, control = { Options(Speech.tempers.map { it.second }, s, { it == mood }) { mood = it } })
   Setting("Next seed", s, "Five: three and two in the middle.", wide = true, control = { Options(Garden.KINDS.map { it.second }, s, { it == seed }) { seed = it } })
   Setting("Off your mind", s, "Six, any number on.", wide = true, control = { Options(Meet.WANTS, s, { Meet.WANTS[it] in wants }, kind = Choice.MANY) { val w = Meet.WANTS[it]; if (w in wants) wants.remove(w) else wants.add(w) } })
   Setting("Our tunes", s, "Things to do, not choices.", wide = true, control = { Options(listOf("3 Dec", "12 Dec", "20 Dec", "Yesterday", "Today").map { "From $it" }, s, { false }, kind = Choice.DO) { } })

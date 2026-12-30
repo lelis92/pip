@@ -44,7 +44,7 @@ object Life {
   /** A card he showed a while ago may stay where it is: his face takes a scene over it, the words below stay. A new one counts as something. */
   private fun oldCard() = Brain.scene == null || Brain.log.firstOrNull { it.id == Brain.shown }?.let { System.currentTimeMillis() - it.at > 10 * 60_000L } == true
   private var card: CardData? = null
-  private fun state(away: Long) = LifeRules.Now(ZonedDateTime.now(), free() && now == null, Heart.soft > .15f, Brain.quiet, Brain.from, Brain.to, away, Jobs.on && Jobs.watches.any { it.on })
+  private fun state(away: Long) = LifeRules.Now(ZonedDateTime.now(), free() && now == null, Heart.soft > .15f || Heart.soreNow.isNotEmpty(), Brain.quiet, Brain.from, Brain.to, away, Jobs.on && Jobs.watches.any { it.on })
   private val lang get() = if (Minds.isOwn) Minds.lang ?: Rules.shared.startLanguage() else "en"
 
   /** The app has just been opened (or the "what's new" sheet closed): a scene may be going on as they come in. */

@@ -14,15 +14,17 @@ import kotlinx.coroutines.launch
   var switching by remember { mutableStateOf("") }; var memory by remember { mutableStateOf(false) }; var naming by remember { mutableStateOf(false) }; var error by remember { mutableStateOf("") }
   LaunchedEffect(Minds.isOwn) { if (Minds.isOwn) runCatching { OwnMind.service.refresh() } }
   if (Minds.isOwn) {
-    if (Minds.plan != "trial") Setting(Minds.label, s, "You're one of my first testers.", info = Info("Just Pip", listOf("Your invitation made you a tester.", "Thinking has a daily allowance.", "Your chat, memories and reminders stay on this phone.")))
+    if (Minds.plan != "trial") Setting(Minds.label, s, "You're one of my first testers.", info = Info("Just Pip", listOf("Your invitation made you a tester.", "Thinking has a daily allowance.", "Your chat, memories and reminders are kept on this phone.", "What I need to answer you goes to an AI company, my notes about you too.")))
     else Setting(Minds.label, s, if (Minds.days == 0) "Thinking needs a plan or your own agent now." else "No card needed.", info = Info("Just Pip", listOf("After the free days, thinking needs a plan or your own agent.", "Plans aren't ready yet.", "Your chat, memories and reminders stay.")))
     Setting("Thinking today", s, if (Minds.limited) "All used. It comes back tomorrow." else if (Minds.fraction < .25f) "A little left. It fills back up." else "Plenty left. It fills back up.", wide = true, control = {
       Row(Modifier.semantics { contentDescription = if (Minds.limited) "Thinking allowance is used up" else "Thinking allowance: ${(Minds.fraction * 100).toInt()} percent left" }, horizontalArrangement = Arrangement.spacedBy(7.dp)) { repeat(7) { Box(Modifier.size(18.dp).border(2.dp, s.ink).then(if (it < (Minds.fraction * 7).toInt()) Modifier.background(s.ink) else Modifier)) } } })
-    Setting("What I remember", s, if (Minds.notes.isEmpty()) "No notes yet" else if (Minds.notes.size == 1) "1 note, only on this phone" else "${Minds.notes.size} notes, only on this phone", icon = Glyphs.NOTE, open = { memory = !memory })
+    Setting("What I remember", s, if (Minds.notes.isEmpty()) "No notes yet" else if (Minds.notes.size == 1) "1 note, kept on this phone" else "${Minds.notes.size} notes, kept on this phone", icon = Glyphs.NOTE, open = { memory = !memory })
     if (memory) {
       Minds.notes.toList().forEachIndexed { i, note ->
-        Field(note, { Minds.notes[i] = it.take(2000); Minds.saveNotes() }, "A note", s, Modifier.fillMaxWidth().border(Calm.BORDER, s.ink, Calm.EDGE).padding(horizontal = 14.dp)) { Minds.saveNotes() }
-        HoldBtn("Hold to remove this note", s, Modifier.fillMaxWidth()) { if (i < Minds.notes.size) { Minds.notes.removeAt(i); Minds.saveNotes() } } }
+        Field(note, { Minds.edit(i, it.take(2000)) }, "A note", s, Modifier.fillMaxWidth().border(Calm.BORDER, s.ink, Calm.EDGE).padding(horizontal = 14.dp)) { Minds.saveNotes() }
+        // the day the phone worked out for it, or that he leaves a painful thing to them: kept with the note and gone with it
+        Minds.care.shown(Minds.meta[note], java.time.ZonedDateTime.now()).takeIf { it.isNotEmpty() }?.let { BasicText(it, style = s.line()) }
+        HoldBtn("Hold to remove this note", s, Modifier.fillMaxWidth()) { if (i < Minds.notes.size) { Minds.meta.remove(Minds.notes.removeAt(i)); Minds.saveNotes() } } }
       Btn("Add a note", s, Modifier.fillMaxWidth()) { Minds.notes.add(""); Minds.saveNotes() } }
   } else {
     Setting(Minds.label, s, if (Brain.online == true) "We can reach each other." else "Waiting for my connection.", info = Info("Your agent", listOf("Your agent looks after its own thinking allowance.", "Pip adds no limit.")))

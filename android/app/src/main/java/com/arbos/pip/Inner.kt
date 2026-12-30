@@ -4,6 +4,7 @@ import kotlin.math.*
 
 /** The living mood as plain numbers, so it can be tested without a phone.
  *  The temperament someone picked is his home; joy, play, wonder and tenderness wander around it and find their way back.
+ *  The temperament never overrules the mood: it only tints how each mood shows. Being hurt is Feelings.kt.
  *  Rules: being left alone never makes him feel worse, nothing here asks for attention, and only these numbers and one named
  *  kind of day are ever kept, never what was said. */
 object Inner {
@@ -18,7 +19,9 @@ object Inner {
   /** Where each temperament sits when nothing is going on. Natural ("pip") is worked out from the day, as before. */
   fun home(temper: String): Vec = when (temper) {
     "sunny" -> Vec(.62f, .15f, .10f); "calm" -> Vec(.28f, -.25f, 0f, .05f); "cheeky" -> Vec(.30f, .50f, .05f)
-    "dry" -> Vec(.12f, .10f, -.15f); "curious" -> Vec(.25f, .05f, .50f); "grumpy" -> Vec(-.30f, -.10f, -.05f); else -> Vec(.22f) }
+    "dry" -> Vec(.12f, .10f, -.15f); "curious" -> Vec(.25f, .05f, .50f); else -> Vec(.22f) }
+  /** The moods of being hurt by someone: they come only from what was said to him (Feelings.kt), never from the numbers. */
+  val SORE = setOf("cross", "hurt")
 
   /** What a kind of day does to his home, at full strength. Hard and tired days make him gentler, never gloomier. */
   fun bias(day: String): Vec = when (day) {
@@ -47,20 +50,22 @@ object Inner {
     "curious", "surprised" -> Vec(wonder = .20f); "shy" -> Vec(tender = .05f); "sad", "concerned" -> Vec(play = -.30f, tender = .35f); else -> Vec() }
   fun sad(tone: String) = tone == "sad" || tone == "concerned"
 
-  /** The mood that shows now, from the numbers, the hour's energy and how soft he is. */
-  fun pick(temper: String, s: Vec, home: Vec, energy: Float, soft: Float, steady: Boolean): String {
+  /** The mood that shows now, from the numbers, the hour's energy, how soft he is and how sore ([sore]: "cross", "hurt" or ""). */
+  fun pick(temper: String, s: Vec, home: Vec, energy: Float, soft: Float, sore: String = ""): String {
     if (soft > .5f) return "tender"
-    if (steady && temper != "pip") return temper
+    if (sore in SORE) return sore
     if (s.tender > .45f) return "tender"
     if (temper == "pip") return when { s.joy < -.12f -> "grumpy"; energy < -.45f -> "calm"; s.joy > .52f && energy > -.1f -> "sunny"; s.play > .34f -> "cheeky"; s.wonder > .32f -> "curious"; energy < -.15f -> "calm"; else -> "pip" }
     val d = s - home
-    return when { d.joy < -.32f && temper != "grumpy" -> "grumpy"; d.joy > .30f && temper != "sunny" -> "sunny"; d.play > .30f && temper != "cheeky" -> "cheeky"; d.wonder > .30f && temper != "curious" -> "curious"; energy < -.5f && temper != "calm" -> "calm"; else -> temper }
+    return when { d.joy < -.32f -> "grumpy"; d.joy > .30f && temper != "sunny" -> "sunny"; d.play > .30f && temper != "cheeky" -> "cheeky"; d.wonder > .30f && temper != "curious" -> "curious"; energy < -.5f && temper != "calm" -> "calm"; else -> temper }
   }
-  /** How much a passing mood colours the face: lightly over a chosen temperament, more over Natural, and softness nearly always wins. */
-  fun weight(temper: String, now: String) = when { now == "tender" -> .8f; now == temper || now == "pip" -> 0f; temper == "pip" -> .6f; else -> .45f }
+  /** How much a passing mood shows in the face over the temperament's tint: mostly, and softness and hurt nearly take over. */
+  fun weight(temper: String, now: String) = when { now == "tender" -> .8f; now in SORE -> .75f; now == temper || now == "pip" -> 0f; else -> .65f }
+  /** The mood his touch reactions, roaming and voice follow: the passing mood if there is one, else the temperament. */
+  fun lean(temper: String, now: String) = if (now == "pip" || now == temper) temper else now
 
   /** The mood sent with each message, so the words can match the face. Nothing when it would only repeat the temperament. */
-  fun told(temper: String, now: String, steady: Boolean, soft: Float, own: Boolean) = when { !own -> ""; soft > .5f || now == "tender" -> "tender"; steady && temper != "pip" -> ""; now == temper -> ""; else -> now }
+  fun told(temper: String, now: String, soft: Float, own: Boolean) = when { !own -> ""; soft > .5f || now == "tender" -> "tender"; now == temper -> ""; else -> now }
 
   /** Softness on any face: lids a little lower, a gentle smile, and the eyes keep still. */
   fun tender(p: Pose) = p.copy(lid = max(p.lid, .22f), slope = -.12f, curve = min(max(p.curve, .9f), 1.5f), mw = p.mw.coerceIn(2.8f, 3.8f), lx = p.lx * .45f, x = p.x * .4f, joy = 0f, brow = 0f, tilt = p.tilt * .5f + .05f, mx = 0f)

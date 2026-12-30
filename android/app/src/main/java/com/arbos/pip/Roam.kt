@@ -62,7 +62,8 @@ object Glass {
   fun fits(m: String) = when (m) { "curious" -> listOf(Act.PRESS, Act.KNOCK); "cheeky" -> listOf(Act.KNOCK, Act.PUSH); "sunny" -> listOf(Act.WAVE, Act.PRESS); "calm" -> listOf(Act.LEAN, Act.DOZE)
     "dry" -> listOf(Act.INSPECT, Act.LEAN); "grumpy" -> listOf(Act.BUMP, Act.INSPECT); "pip" -> listOf(Act.PRESS, Act.WAVE, Act.LEAN); else -> emptyList() }
   fun choices(lean: String, passing: String, energy: Float, edges: Boolean): List<Act> {
-    if (lean == "tender" || passing == "tender") return emptyList()
+    // soft, or sore after unkind words: he keeps to himself, and never knocks on the glass for attention
+    if (lean == "tender" || passing == "tender" || lean in Inner.SORE || passing in Inner.SORE) return emptyList()
     val l = if (energy < -.4f) listOf(Act.DOZE, Act.LEAN) else (fits(lean) + fits(passing)).distinct()
     return if (edges) l else l.filter { !it.edge } }
   /** At most a few noticeable ones a day, well apart, and never the same twice in a row. */
@@ -156,17 +157,17 @@ class Roamer(private val rnd: Random = Random.Default, private val ledger: Ledge
     if (a == null) { val sp = spotFor(what, s); if (s.reduced) { fx = x; fy = y; tx = sp.x; ty = sp.y; goal = sp; t0 = now; phase = Phase.FADE; jumped = false; did.add(what) } else go(sp, if (what == "hop") .95f else trip(sp.x, sp.y, s), what, if (what == "hop") min(2.4f, max(0f, y - room.yMin)) else 0f); return }
     if (!a.edge || abs(x - room.xMin) < .6f || abs(x - room.xMax) < .6f) { side = if (x < room.cols / 2) -1 else 1; begin(a) }
     else { val left = x < room.cols / 2; then = a; go(room.edge(left, ((y - room.yMin) / max(1f, room.yMax - room.yMin))), trip(room.edge(left, 0f).x, y, s), "to the glass") } }
-  private fun rest(s: Sense): Double { val m = when (s.lean) { "sunny", "cheeky" -> .7; "curious" -> .8; "calm" -> 1.6; "dry" -> 1.4; "grumpy" -> 1.5; "tender" -> 2.5; else -> 1.0 }
+  private fun rest(s: Sense): Double { val m = when (s.lean) { "sunny", "cheeky" -> .7; "curious" -> .8; "calm" -> 1.6; "dry" -> 1.4; "grumpy" -> 1.5; "cross" -> 1.6; "hurt" -> 2.0; "tender" -> 2.5; else -> 1.0 }
     val e = (1.3 - s.energy * .5).coerceIn(.8, 1.8); val night = if (s.hour >= 23 || s.hour < 6) 2.0 else 1.0
     return (60 + rnd.nextDouble() * 120) * m * e * night * (1 + 3 * s.soft) * (if (s.reduced) 1.5 else 1.0) * (if (abs(s.tilt) > .35f) .5 else 1.0) }
-  private fun pace(s: Sense): Float { val m = when (s.lean) { "sunny" -> 1.2f; "cheeky" -> 1.3f; "curious" -> 1.1f; "calm" -> .7f; "dry" -> .8f; "grumpy" -> .85f; "tender" -> .55f; else -> 1f }
+  private fun pace(s: Sense): Float { val m = when (s.lean) { "sunny" -> 1.2f; "cheeky" -> 1.3f; "curious" -> 1.1f; "calm" -> .7f; "dry" -> .8f; "grumpy" -> .85f; "cross" -> .8f; "hurt" -> .65f; "tender" -> .55f; else -> 1f }
     return (3.2f * m * (1 + .25f * s.energy) * (1 - .5f * s.soft)).coerceIn(.8f, 5f) }
 
   /** The kinds of trip, weighed by mood, energy and what just happened. */
   private fun pickMove(s: Sense, quiet: Boolean = false): String { val w = LinkedHashMap<String, Float>(); val m = s.lean
-    w["wander"] = 3f; w["corner"] = 1.5f; w["peek"] = 2f * when (m) { "cheeky" -> 2f; "curious" -> 1.5f; "grumpy" -> .5f; "tender" -> 0f; else -> 1f }
+    w["wander"] = 3f; w["corner"] = 1.5f; w["peek"] = 2f * when (m) { "cheeky" -> 2f; "curious" -> 1.5f; "grumpy" -> .5f; "cross", "hurt" -> .3f; "tender" -> 0f; else -> 1f }
     w["bottom"] = 1.2f * when (m) { "calm" -> 1.5f; "dry" -> 1.3f; else -> 1f }
-    w["hop"] = if (quiet || s.reduced) 0f else when (m) { "sunny" -> 2f; "cheeky" -> 1.5f; "grumpy", "dry", "calm" -> .2f; "tender" -> 0f; else -> 1f } * (1 - s.soft)
+    w["hop"] = if (quiet || s.reduced) 0f else when (m) { "sunny" -> 2f; "cheeky" -> 1.5f; "grumpy", "dry", "calm" -> .2f; "tender", "cross", "hurt" -> 0f; else -> 1f } * (1 - s.soft)
     w["nap"] = if (s.energy < -.35f) 3f else 0f
     w["home"] = 1.5f + if (hypot(x - room.middle.x, y - room.middle.y) > 15f) 1.5f else 0f + 3f * s.soft
     if (!quiet && follow && now - tapAt < 180) w["follow"] = 8f

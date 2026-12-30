@@ -68,7 +68,7 @@ object Tips {
     Tip("photo", "Give me a photo. A letter, a label, a screenshot. I'll tell you what to do with it.", "Pick one"),
     Tip("share", "In any other app, tap Share and pick me. Links, text, pictures and PDFs all go down well.", null),
     Tip("first", "Too much from me, or too little? You decide how often I write first.", "Set it") { Brain.log.count { !it.mine } > 8 },
-    Tip("temper", "I have moods of my own. If you'd like me drier, sunnier or grumpier, you can pick that too.", "Choose"),
+    Tip("temper", "My moods come and go by themselves. Who I am at heart, you can choose.", "Choose"),
     Tip("widget", "There's a small me for your home screen. You can poke that one as well.", "Put it there"))
   var now by mutableStateOf<Tip?>(null); private set
   private val p get() = Store.prefs
