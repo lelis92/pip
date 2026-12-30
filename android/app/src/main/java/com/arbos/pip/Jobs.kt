@@ -112,7 +112,7 @@ object Jobs {
     val rem = Bells.all.mapNotNull { b -> val t = Instant.ofEpochMilli(b.at).atZone(zone); if (t.toLocalDate() == today && !t.toInstant().isBefore(now.minusSeconds(3600))) t to b.text else null }.sortedBy { it.first }
     val cal = withTimeoutOrNull(20_000) { calendarToday(today) }
     val mail = if (Connected.ready && Connected.accounts.all().any { it.service == "gmail" && !it.lost }) withTimeoutOrNull(20_000) { runCatching { Connected.acts()["mail"]?.invoke(JSONObject().put("do", "new").put("days", 1)) }.getOrNull() }?.takeIf { it.ok }?.text?.take(900) else null
-    val day = MorningRules.Day(Brain.you, rem, cal, mail, watches.filter { it.on }.map { WatchRules.summary(it, l, zone) + (it.value?.let { v -> ", now $v" } ?: "") })
+    val day = MorningRules.Day(Brain.you, rem, cal, mail, watches.filter { it.on }.map { WatchRules.summary(it, l, zone) + (it.value?.let { v -> ", now $v" } ?: "") }, ListRules.due(Lists.book, today))
     val words = MorningRules.context(day, z, l)
     val soul = Store.app.assets.open("soul.md").bufferedReader().use { it.readText() }
     val written = runCatching { OwnMind.service.look(soul + "\n" + MorningRules.SYSTEM, words, "watch") }.getOrNull()

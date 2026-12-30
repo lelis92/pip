@@ -47,11 +47,13 @@ class CalmTest {
   }
 
   @Test fun theFirstPageHasAtMostFiveGroups() { assertTrue(Menu.groups.size <= 5); assertTrue(Menu.groups.all { it.group })
-    for (paired in listOf(true, false)) Menu.groups.forEach { g -> assertTrue("${g.title} is never more than a short list", Menu.pages(g, paired).size <= 5) } }
+    for (paired in listOf(true, false)) for (own in listOf(true, false)) Menu.groups.forEach { g -> assertTrue("${g.title} is never more than a short list", Menu.pages(g, paired, own).size <= 5) }
+    // Lists join Our things, and only Just Pip has them
+    assertTrue(Page.LISTS in Menu.pages(Page.THINGS, true, own = true)); assertFalse(Page.LISTS in Menu.pages(Page.THINGS, true, own = false)) }
   @Test fun everyOldSettingIsStillThereAndTwoTapsDeep() {
     val old = listOf("Who answers", "Mood", "Keep me steady", "How often I write first", "Quiet hours", "Quiet from", "Quiet until", "Colour", "Follow my phone", "Sounds", "Music", "Vibration", "Send voice messages", "Movement", "Dance to music",
       "Put me on the home screen", "Make me your background", "Where I go", "Cards in notifications", "When I tap one", "Things in the way", "Reminders", "Cancel a reminder", "Change a reminder", "Morning note", "Watching", "Stop watching", "Abilities on this phone", "Switch an ability on",
-      "Choose me as assistant", "Open my App info", "Gmail", "Google Calendar", "Connect", "Only look or Look and do", "Disconnect", "Add another account", "Connect again", "Cards I can show", "Souvenirs",
+      "Choose me as assistant", "Open my App info", "Gmail", "Google Calendar", "Connect", "Only look or Look and do", "Disconnect", "Add another account", "Connect again", "Cards I can show", "Souvenirs", "Lists", "Tick a thing", "Undo", "Copy out as text", "Delete this list", "Delete this tracker",
       "Our garden", "Our sky", "Our tunes", "Sand and breathing", "Forget what we made", "Thinking today", "What I remember", "Forget everything", "Name this computer", "Connect another agent",
       "Switch to Just Pip", "Back to my agent", "Look for updates", "Install an update", "What's new", "Meet me again")
     for (o in old) { val p = Menu.index[o]; assertNotNull("$o has a home", p); assertTrue("$o is ${p!!.depth} taps deep", p.depth <= 2 || p == Page.SERVICE && p.parent!!.depth == 1) }

@@ -285,6 +285,10 @@ class LightFace {
       if (!preview && Brain.mood == Mood.ASK && Brain.charge > .01f && i in 0 until COLS && j in ROWS - 2 until ROWS) work = if (i < Brain.charge * COLS) 1f else work
       // showing Pip something: what he looks at becomes his lights (Looking.kt); his face comes back with the answer
       if (!preview && wallpaper == null && Looking.lights != null && i in 0 until COLS && j in 0 until ROWS) { f = Looking.blend(i, j, t, f, rnd(j, i)); work = 0f }
+      // a list or tracker he just changed becomes his lights for a moment (ListMoment.kt)
+      // and his background air hushes meanwhile, so a faint light (a day with nothing logged) still reads
+      else if (!preview && wallpaper == null && ListMoment.frame != null && i in 0 until COLS && j in 0 until ROWS) { f = ListMoment.blend(i, j, t, f, rnd(j, i)); work = 0f
+        out[row * width + col] = max(f, (amb + ring) * (1 - .85f * ListMoment.cover(t))).coerceIn(0f, 1f); continue }
       out[row * width + col] = max(max(f, amb + ring), work).coerceIn(0f, 1f)
     }
   }

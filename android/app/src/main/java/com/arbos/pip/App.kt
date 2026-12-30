@@ -167,10 +167,12 @@ const val VOICE = 38
       else if (last == null && Brain.mood != Mood.THINK) BasicText("Hold my face and talk, or type below.", style = s.t(31, 700, lh = 1.1f))
       if (working) Working(s, alone = mine != null || z == null) } }
   val spread = remember { Animatable(0f) }; LaunchedEffect(hearing) { spread.animateTo(if (hearing) 1f else 0f, tween(if (Brain.calm) 160 else if (hearing) 900 else 520, easing = Ease)) }; val busyHere by remember { derivedStateOf { spread.value > 0f } }
-  val free = Brain.typed < 0 && !hearing && Brain.held == null; LaunchedEffect(Brain.mood) { if (Brain.mood == Mood.IDLE) { delay(5000); if (Brain.front) Tips.offer() } }
+  // only whether they are typing, not each letter: reading the count here redrew this whole part of the screen on every key
+  val idle by remember { derivedStateOf { Brain.typed < 0 } }
+  val free = idle && !hearing && Brain.held == null; LaunchedEffect(Brain.mood) { if (Brain.mood == Mood.IDLE) { delay(5000); if (Brain.front) Tips.offer() } }
   if (last == null && free && (Minds.isOwn || Brain.online == true) && Brain.mood != Mood.THINK && Hands.need == null) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { listOf("What needs me today?", Brain.SHOW).forEach { c -> Btn(c, s, Modifier.fillMaxWidth(), start = true) { Brain.tell(c) } } }
-  else if (!hearing && Brain.log.size > 1 && Brain.typed < 0 && Brain.held == null) BasicText("Earlier", Modifier.clickable(role = Role.Button) { past() }.heightIn(min = 48.dp).wrapContentHeight(), s.t(17, 700))
-  if (Brain.waiting > 0 && Brain.typed < 0 && !hearing) Btn(if (Brain.waiting == 1) "I still need an answer" else "I still need ${Brain.waiting} answers", s, Modifier.fillMaxWidth().padding(bottom = 6.dp), fill = true) { Brain.recall() }
+  else if (!hearing && Brain.log.size > 1 && idle && Brain.held == null) BasicText("Earlier", Modifier.clickable(role = Role.Button) { past() }.heightIn(min = 48.dp).wrapContentHeight(), s.t(17, 700))
+  if (Brain.waiting > 0 && idle && !hearing) Btn(if (Brain.waiting == 1) "I still need an answer" else "I still need ${Brain.waiting} answers", s, Modifier.fillMaxWidth().padding(bottom = 6.dp), fill = true) { Brain.recall() }
   if (free && !Minds.isOwn && (Brain.online != true || Brain.keepTip.isNotEmpty())) ComputerLine(s)
   else if (free && Hands.need != null) NeedLine(s)
   else if (free && Connected.offer != null) OfferLine(s) { go("connections") }
@@ -279,7 +281,7 @@ private fun stateOf(p: Page, snags: Int, looked: String): String { val clock = {
     Page.PIP -> (if (Brain.paired) listOf(mood, reach) else emptyList<String>()).plus(Hues[Brain.hue].first).joinToString(", ")
     Page.NOTICES -> if (snags > 0 || !Brain.paired) (if (Brain.paired) inWay else count(Bells.all.size, "reminder", "reminders")) else listOf(inWay, count(Bells.all.size, "reminder", "reminders")).joinToString(", ")
     Page.CAN -> if (!Brain.paired) "Cards I can show" else listOfNotNull(hands(), connectionsState().takeIf { Connected.ready && Connected.accounts.all().isNotEmpty() }).joinToString(", ")
-    Page.THINGS -> listOfNotNull(Heart.kept.size.takeIf { it > 0 }?.let { count(it, "souvenir", "souvenirs") }).plus(made).joinToString(", ").ifEmpty { "Nothing yet" }
+    Page.THINGS -> listOfNotNull(Heart.kept.size.takeIf { it > 0 }?.let { count(it, "souvenir", "souvenirs") }).plus(made).plus(if (Minds.isOwn) listOfNotNull(Lists.book.lists.size.takeIf { it > 0 }?.let { count(it, "list", "lists") }, Lists.book.trackers.size.takeIf { it > 0 }?.let { count(it, "tracker", "trackers") }) else emptyList()).joinToString(", ").ifEmpty { "Nothing yet" }
     Page.THINK -> if (needs(Page.UPDATES, snags) && Update.stage != Update.Stage.NONE) "There's a newer me" else Minds.label
     Page.CHARACTER -> mood
     Page.FIRST -> reach + if (Brain.quiet) ", quiet ${clock(Brain.from)} to ${clock(Brain.to)}" else ""
@@ -290,6 +292,7 @@ private fun stateOf(p: Page, snags: Int, looked: String): String { val clock = {
       else Bells.all.firstOrNull()?.run { whenWords() + ": " + text } ?: "Nothing planned"
     Page.HANDS -> hands()
     Page.KEPT -> if (Heart.kept.isEmpty()) "Nothing yet" else count(Heart.kept.size, "thing we did", "things we did")
+    Page.LISTS -> Lists.book.let { b -> if (b.empty) "Nothing yet" else (b.lists.map { "${it.name} ${listLine(it).lowercase()}" } + b.trackers.map { it.name }).joinToString(", ") }
     Page.MADE -> if (Kept.empty) "Nothing yet" else made.joinToString(", ").ifEmpty { "Our pace and the sand" }
     Page.COMPUTER -> if (Minds.isOwn && Minds.plan != "trial") (if (Store.device != null) "Thinking online. Your agent waits." else "Thinking online") else Minds.label
     Page.UPDATES -> looked
@@ -311,7 +314,7 @@ private fun stateOf(p: Page, snags: Int, looked: String): String { val clock = {
         if (at == Page.SERVICE) Connected.all.firstOrNull { it.id == service }?.let { x -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Gap.s + Gap.xs)) { ServiceIcon(x.id, s, Modifier.size(40.dp)); BasicText(x.title, Modifier.semantics { heading() }, s.page()) } }
         else BasicText(titleOf(at), Modifier.semantics { heading() }, s.page())
         if (at.group) { Spacer(Modifier.height(Gap.s))
-          Menu.pages(at, Brain.paired).forEach { p -> Entry(titleOf(p), stateOf(p, snags, looked), p.icon, s, needs(p, snags)) { page = p } }
+          Menu.pages(at, Brain.paired, Minds.isOwn).forEach { p -> Entry(titleOf(p), stateOf(p, snags, looked), p.icon, s, needs(p, snags)) { page = p } }
           when (at) {
             Page.CAN -> { if (Brain.paired && Connected.ready) ConnectionRows(s) { service = it; page = Page.SERVICE }
               Entry("Cards I can show", "Try one out", Glyphs.CARDS, s) { cards() } }
@@ -319,7 +322,7 @@ private fun stateOf(p: Page, snags: Int, looked: String): String { val clock = {
               Entry("What's new", "Pip ${BuildConfig.VERSION_NAME}", Glyphs.NOTE, s) { b(Hap.CONTEXT_CLICK); news = true } }
             else -> {} }
           Spacer(Modifier.height(Gap.s)) }
-        else when (at) { Page.BELLS -> RemindersPage(s); Page.CHARACTER -> CharacterPage(s); Page.FIRST -> FirstPage(s); Page.REACH -> ReachPage(s); Page.KEPT -> KeptPage(s); Page.MADE -> MadePage(s); Page.LOOK -> LookPage(s); Page.BACKGROUND -> BackgroundPage(s)
+        else when (at) { Page.BELLS -> RemindersPage(s); Page.CHARACTER -> CharacterPage(s); Page.FIRST -> FirstPage(s); Page.REACH -> ReachPage(s); Page.KEPT -> KeptPage(s); Page.MADE -> MadePage(s); Page.LISTS -> ListsPage(s); Page.LOOK -> LookPage(s); Page.BACKGROUND -> BackgroundPage(s)
           Page.COMPUTER -> MindPage(s, close); Page.HANDS -> HandsPage(s); Page.SERVICE -> ServicePage(service, s); Page.UPDATES -> UpdatesPage(s, looked) { looked = it }; else -> {} }
         WayOut(BACK, "Back", s) { page = Menu.back(at) } } } } }
 
