@@ -9,7 +9,7 @@ internal enum class Page(val title: String, val icon: List<String>, val parent: 
   CHARACTER("Character", Glyphs.SMILE, PIP), FIRST("Writing first", Glyphs.CHAT, PIP), LOOK("Look and sound", Glyphs.SWATCH, PIP), BACKGROUND("Background", Glyphs.IMAGE, PIP),
   REACH("How they arrive", Glyphs.BELL, NOTICES), BELLS("Reminders", Glyphs.ALARM, NOTICES),
   HANDS("On this phone", Glyphs.PHONE, CAN), SERVICE("", Glyphs.MAIL, CAN),
-  KEPT("Souvenirs", Glyphs.HEART, THINGS), MADE("What we made", Glyphs.SPARKLES, THINGS),
+  KEPT("Souvenirs", Glyphs.HEART, THINGS), MADE("What we made", Glyphs.SPARKLES, THINGS), LISTS("Lists", Glyphs.LIST, THINGS),
   COMPUTER("My agent", Glyphs.LAPTOP, THINK), UPDATES("Updates", Glyphs.DOWNLOAD, THINK);
   val group get() = parent == null
   /** How many taps from the first page. */
@@ -20,7 +20,8 @@ internal object Menu {
   val groups = listOf(Page.PIP, Page.NOTICES, Page.CAN, Page.THINGS, Page.THINK)
   /** Pages that only make sense with someone to think: an agent or Just Pip. */
   val needsMind = setOf(Page.CHARACTER, Page.FIRST, Page.REACH, Page.HANDS, Page.SERVICE)
-  fun pages(g: Page, paired: Boolean) = Page.entries.filter { it.parent == g && it != Page.SERVICE && (paired || it !in needsMind) }
+  /** Lists are Just Pip's own: with an agent, its own lists live with it. */
+  fun pages(g: Page, paired: Boolean, own: Boolean = false) = Page.entries.filter { it.parent == g && it != Page.SERVICE && (paired || it !in needsMind) && (own || it != Page.LISTS) }
   /** Where back goes: one level up, and from a group to the first page. */
   fun back(p: Page?) = p?.parent
   /**
@@ -37,7 +38,7 @@ internal object Menu {
     "Abilities on this phone" to Page.HANDS, "Switch an ability on" to Page.HANDS, "Choose me as assistant" to Page.HANDS, "Open my App info" to Page.HANDS,
     "Gmail" to Page.CAN, "Google Calendar" to Page.CAN, "Connect" to Page.CAN, "Only look or Look and do" to Page.SERVICE, "Disconnect" to Page.SERVICE, "Add another account" to Page.SERVICE, "Connect again" to Page.SERVICE,
     "Cards I can show" to Page.CAN,
-    "Souvenirs" to Page.KEPT, "Our garden" to Page.MADE, "Our sky" to Page.MADE, "Our tunes" to Page.MADE, "Sand and breathing" to Page.MADE, "Forget what we made" to Page.MADE,
+    "Souvenirs" to Page.KEPT, "Lists" to Page.LISTS, "Tick a thing" to Page.LISTS, "Undo" to Page.LISTS, "Copy out as text" to Page.LISTS, "Delete this list" to Page.LISTS, "Delete this tracker" to Page.LISTS, "Our garden" to Page.MADE, "Our sky" to Page.MADE, "Our tunes" to Page.MADE, "Sand and breathing" to Page.MADE, "Forget what we made" to Page.MADE,
     "Thinking today" to Page.COMPUTER, "What I remember" to Page.COMPUTER, "Forget everything" to Page.COMPUTER, "Name this computer" to Page.COMPUTER, "Connect another agent" to Page.COMPUTER, "Switch to Just Pip" to Page.COMPUTER, "Back to my agent" to Page.COMPUTER,
     "Look for updates" to Page.UPDATES, "Install an update" to Page.UPDATES, "What's new" to Page.THINK, "Meet me again" to Page.THINK)
 }

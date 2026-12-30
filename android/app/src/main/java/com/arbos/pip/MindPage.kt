@@ -55,7 +55,7 @@ import kotlinx.coroutines.launch
       Btn("Stay as I am", k, Modifier.fillMaxWidth()) { switching = "" } }
   }
   if (error.isNotEmpty()) BasicText(error, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, s.line())
-  if (Minds.isOwn) Destructive("Forget everything", "Forget everything?", "forget everything", s, listOfNotNull("My saved notes and this chat go.", "My online account goes, if I have one.", if (Store.device != null) "Your agent's chat and connection stay." else null, "It can't be undone. Your standing reminders stay."), hold = true) {
+  if (Minds.isOwn) Destructive("Forget everything", "Forget everything?", "forget everything", s, listOfNotNull("My saved notes, our lists and this chat go.", "My online account goes, if I have one.", if (Store.device != null) "Your agent's chat and connection stay." else null, "It can't be undone. Your standing reminders stay."), hold = true) {
     Brain.scope.launch { try { OwnMind.forget(); close() } catch (_: Exception) { error = "I couldn't finish forgetting. Your things are still here. Try again when we're online." } } }
 }
 
