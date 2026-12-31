@@ -1,9 +1,14 @@
 """The real app-server, without a model request or anyone's Codex configuration."""
 import asyncio
+import shutil
+
+import pytest
+
 from pip_codex.bridge import Bridge
 from pip_codex.store import Store
 
 
+@pytest.mark.skipif(not shutil.which("codex"), reason="needs the Codex program")
 def test_pip_tools_are_loaded_for_each_thread(monkeypatch, tmp_path):
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
     (tmp_path / "codex").mkdir()
