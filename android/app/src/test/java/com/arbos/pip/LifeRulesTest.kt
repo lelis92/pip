@@ -126,4 +126,24 @@ class LifeRulesTest {
     for (l in listOf("en", "sk")) for (held in listOf(true, false)) { val s = LifeRules.line(Kind.PEBBLES, l, held, null, "")!!
       assertFalse(s, Regex("(?i)checked|watched|found|did|done|work|skontroloval|našiel|urobil").containsMatchIn(s)) }
   }
+
+  // ---- his own days (Days.kt): a step his face hasn't shown yet comes first, and the pebbles slot becomes what he is doing
+  private fun rev(t: ZonedDateTime = at(5, 15), away: Long = 2 * hour, free: Boolean = true, soft: Boolean = false) = LifeRules.Now(t, free, soft, true, 22, 8, away, false, reveal = true)
+  @Test fun aNewStepOfHisDaysPlaysOnOpening() {
+    assertEquals(Kind.DAYS, LifeRules.opening(rev(away = 0), LifeRules.Past(), roll = .99f))
+    assertEquals(Kind.DAYS, LifeRules.opening(rev(), seen.copy(last = Kind.DAYS), roll = .99f))
+    // never when something needs them, after something sad, or in the night
+    assertNull(LifeRules.opening(rev(free = false), seen, roll = 0f)); assertNull(LifeRules.opening(rev(soft = true), seen, roll = 0f)); assertNull(LifeRules.opening(rev(at(5, 23)), seen, roll = 0f))
+    // the morning stretch still comes first the morning after a goodnight
+    assertEquals(Kind.MORNING, LifeRules.opening(rev(at(6, 9), away = 9 * hour), seen.copy(night = LocalDate.of(2027, 1, 5)), roll = 0f)) }
+  @Test fun aNewStepCountsAsTheDebutAndWhatHeIsBusyWithMayShowLaterThatDay() {
+    val p = LifeRules.played(LifeRules.Past(), Kind.DAYS, at(5, 9)); assertTrue(p.debut)
+    // not when they come straight back, but hours later, by chance, as the pebbles did (someone who opens every hour sees him busy)
+    assertNull(LifeRules.opening(now(at(5, 9, 20), away = 10 * 60_000L), p, roll = 0f))
+    assertEquals(Kind.PEBBLES, LifeRules.opening(now(at(5, 15)), p, roll = 0f)) }
+  @Test fun aNewStepMayShowSilentlyInTheEarlyMorningButNeverInTheNight() {
+    assertEquals(Kind.DAYS, LifeRules.opening(rev(at(5, 7)), seen, roll = .9f)); assertNull(LifeRules.opening(rev(at(5, 3)), seen, roll = .9f))
+    assertFalse(LifeRules.sounds(rev(at(5, 7)), muted = false)); assertTrue(LifeRules.mayReveal(rev(at(5, 6)))); assertFalse(LifeRules.mayReveal(rev(at(5, 2)))) }
+  @Test fun aStepTheOpeningMissedMayPlayOnceThingsAreQuiet() {
+    assertTrue(LifeRules.mayReveal(rev())); assertFalse(LifeRules.mayReveal(rev(free = false))); assertFalse(LifeRules.mayReveal(rev(soft = true))); assertFalse(LifeRules.mayReveal(rev(at(5, 23)))) }
 }

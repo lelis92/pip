@@ -23,11 +23,11 @@ object Meet {
   var step by mutableIntStateOf(-1); private set; var name by mutableStateOf(""); val wants = mutableStateListOf<String>(); private var began = 0
   val on get() = step >= 0
   val WANTS = listOf("Remembering", "Mail", "What's next", "Waiting for replies", "Looking things up", "Company")
-  val SAY get() = listOf("Hello. I'm Pip. What should I call you?", if (introduced) "Hello, ${Brain.you}. I'm Pip. Go on, touch my face." else if (name.isBlank()) "That's all right. Go on, touch my face." else "${name.trim()}. I'll remember that. Go on, touch my face.", "What colour should my light be?", "What would you like off your mind?", "May I write to you first, when it matters?", "Last thing. Hold my face and tell me something.")
+  val SAY get() = listOf("Oh! Someone's there. Hello, I'm Pip. What should I call you?", if (introduced) "Hello, ${Brain.you}. I'm Pip. Go on, touch my face." else if (name.isBlank()) "That's all right. Go on, touch my face." else "${name.trim()}. I'll remember that. Go on, touch my face.", "What colour should my light be?", "What would you like off your mind?", "May I write to you first, when it matters?", "Last thing. Hold my face and tell me something.")
   fun load() { val p = Store.prefs; if (Store.device != null && !p.contains("metAt")) { if (Brain.log.isEmpty()) begin() else p.edit().putLong("metAt", System.currentTimeMillis()).apply() } }
   private var introduced = false; private var shy = false
   /** The name comes first, unless it is known already. */
-  fun begin(again: Boolean = false) { introduced = Brain.you.isNotEmpty() && !again; shy = false; step = if (introduced) 1 else 0; began = Brain.touches; name = Brain.you; wants.clear(); say() }
+  fun begin(again: Boolean = false) { introduced = Brain.you.isNotEmpty() && !again; shy = false; step = if (introduced) 1 else 0; began = Brain.touches; name = Brain.you; wants.clear(); say(); Life.meet() }
   /** The agent turned out to know it. */
   fun known() { if (step == 0 && name.isBlank()) { name = Brain.you; introduced = true; began = Brain.touches; step = 1 } }
   private fun say() { Brain.status = "Nice to meet you" }
@@ -40,7 +40,7 @@ object Meet {
   Column(Modifier.fillMaxSize()) {
     AnimatedContent(at, Modifier.weight(1f).fillMaxWidth(), transitionSpec = { (fadeIn(tween(450, 260)) + slideInVertically(tween(600, 240, Ease)) { it / 10 }) togetherWith fadeOut(tween(180)) }, contentAlignment = Alignment.BottomStart) { n ->
       Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.spacedBy(18.dp, Alignment.Bottom)) { val words = if (n == 1 && Meet.touched()) "Hey! That's how you say hello to me." else Meet.SAY[n]
-        var k by remember(words) { mutableIntStateOf(if (Brain.calm) 9999 else 0) }; LaunchedEffect(words) { val e = Speech.beats(words); if (k == 0) { delay(if (n == 0) 700 else 420); if (Brain.mood == Mood.IDLE || Brain.mood == Mood.GLAD) Brain.mood = Mood.SPEAK; Brain.words = 0; while (k < e.size) { val from = if (k == 0) 0 else e[k - 1]; Brain.vowel = Speech.vowel(words.substring(from, e[k])); Brain.mark = Speech.mood(words, from); Brain.fresh = k == 0; k++; Brain.words = k; delay(Speech.pause(words, e[k - 1], e.size)) }; Brain.words = 9999; k = 9999; if (Brain.mood == Mood.SPEAK) Brain.mood = Mood.IDLE } }
+        var k by remember(words) { mutableIntStateOf(if (Brain.calm) 9999 else 0) }; LaunchedEffect(words) { val e = Speech.beats(words); if (k == 0) { delay(if (n == 0) 700 else 420); if (n == 0) withTimeoutOrNull(2600) { while (Life.meeting) delay(80) }; if (Brain.mood == Mood.IDLE || Brain.mood == Mood.GLAD) Brain.mood = Mood.SPEAK; Brain.words = 0; while (k < e.size) { val from = if (k == 0) 0 else e[k - 1]; Brain.vowel = Speech.vowel(words.substring(from, e[k])); Brain.mark = Speech.mood(words, from); Brain.fresh = k == 0; k++; Brain.words = k; delay(Speech.pause(words, e[k - 1], e.size)) }; Brain.words = 9999; k = 9999; if (Brain.mood == Mood.SPEAK) Brain.mood = Mood.IDLE } }
         BasicText(unfolding(androidx.compose.ui.text.AnnotatedString(words), k, s.ink), Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, s.t(44, 800, lh = 1.06f))
         when (n) {
           2 -> ColourPicker(s)
@@ -54,6 +54,14 @@ object Meet {
     else Btn(when { at == 0 -> if (Meet.name.isBlank()) "I'd rather not say" else "That's me"; at == 1 -> "Hello, Pip"; at == 3 && Meet.wants.isEmpty() -> "We'll see"; else -> "That's it" }, s, Modifier.fillMaxWidth(), fill = if (at == 0) Meet.name.isNotBlank() else at != 1 || Meet.touched()) { Meet.next() }
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Row(Modifier.semantics { contentDescription = "Step ${at + 1} of ${Meet.SAY.size}" }, Arrangement.spacedBy(6.dp)) { repeat(Meet.SAY.size) { i -> Box(Modifier.size(10.dp).then(if (i <= at) Modifier.background(s.ink, RoundedCornerShape(2.dp)) else Modifier.border(1.5.dp, s.ink, RoundedCornerShape(2.dp)))) } }
       BasicText(if (at == 5) "Not now" else "Skip all this", Modifier.clickable(role = Role.Button) { b(Hap.CONTEXT_CLICK); Voice.cancel(); Meet.end() }.heightIn(min = 48.dp).wrapContentHeight(), s.t(17, 700)) } } }
+
+/** His open question about his days (Days.kt): the two answers as equal cells, and "you choose". Nothing depends on it:
+ *  with no answer the story goes on, and he chooses himself. */
+@Composable fun AskLine(s: Skin) { val a = Life.ask ?: return; val b = buzz(); val sk = Life.lang == "sk"; val (q, o) = Days.question(a, Life.lang)
+  Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.ink, RoundedCornerShape(8.dp)).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp), Arrangement.spacedBy(10.dp)) {
+    BasicText(q, Modifier.semantics { heading() }, style = s.t(18, 700, lh = 1.28f))
+    Options(o, s, { false }, kind = Choice.DO) { b(Hap.CONTEXT_CLICK); Life.choose(it) }
+    BasicText(if (sk) "Vyber ty" else "You choose", Modifier.clickable(role = Role.Button) { b(Hap.CONTEXT_CLICK); Life.choose(-1) }.heightIn(min = 48.dp).wrapContentHeight(), s.t(18, 700)) } }
 
 /** One small discovery at a time, in the first weeks. Only when nothing is going on, at most one a day, each twice at most, and never one that has already been found. No notifications. */
 object Tips {

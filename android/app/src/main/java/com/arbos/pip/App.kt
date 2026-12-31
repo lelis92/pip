@@ -178,6 +178,7 @@ const val VOICE = 38
   else if (free && Connected.offer != null) OfferLine(s) { go("connections") }
   else if (free && !working && (Update.line || (!Minds.isOwn && Brain.halfLine))) { if (Update.line) UpdateLine(s) else HalfLine(s) }
   else if (free && Tunes.show) NowPlaying(s)
+  else if (free && !working && Life.ask != null && Life.now == null) AskLine(s)
   else if (free && !working) TipLine(s, go)
   Box(Modifier.layout { x, c -> val tall = if (spread.value > 0f) lerp(54.dp, 172.dp, spread.value.coerceIn(0f, 1f)).roundToPx() else 0; val p = x.measure(c.copy(minHeight = tall.coerceIn(c.minHeight, c.maxHeight))); layout(p.width, p.height) { p.place(0, 0) } }) {
     Box(Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = 1 - (spread.value * 3).coerceIn(0f, 1f) }.then(if (hearing) Modifier.clearAndSetSemantics { } else Modifier)) { Composer(s, talk, photo) }

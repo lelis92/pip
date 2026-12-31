@@ -38,7 +38,7 @@ internal object Menu {
     "Abilities on this phone" to Page.HANDS, "Switch an ability on" to Page.HANDS, "Choose me as assistant" to Page.HANDS, "Open my App info" to Page.HANDS,
     "Gmail" to Page.CAN, "Google Calendar" to Page.CAN, "Connect" to Page.CAN, "Only look or Look and do" to Page.SERVICE, "Disconnect" to Page.SERVICE, "Add another account" to Page.SERVICE, "Connect again" to Page.SERVICE,
     "Cards I can show" to Page.CAN,
-    "Souvenirs" to Page.KEPT, "Lists" to Page.LISTS, "Tick a thing" to Page.LISTS, "Undo" to Page.LISTS, "Copy out as text" to Page.LISTS, "Delete this list" to Page.LISTS, "Delete this tracker" to Page.LISTS, "Our garden" to Page.MADE, "Our sky" to Page.MADE, "Our tunes" to Page.MADE, "Sand and breathing" to Page.MADE, "Forget what we made" to Page.MADE,
+    "Souvenirs" to Page.KEPT, "My days" to Page.KEPT, "Lists" to Page.LISTS, "Tick a thing" to Page.LISTS, "Undo" to Page.LISTS, "Copy out as text" to Page.LISTS, "Delete this list" to Page.LISTS, "Delete this tracker" to Page.LISTS, "Our garden" to Page.MADE, "Our sky" to Page.MADE, "Our tunes" to Page.MADE, "Sand and breathing" to Page.MADE, "Forget what we made" to Page.MADE,
     "Thinking today" to Page.COMPUTER, "What I remember" to Page.COMPUTER, "Forget everything" to Page.COMPUTER, "Name this computer" to Page.COMPUTER, "Connect another agent" to Page.COMPUTER, "Switch to Just Pip" to Page.COMPUTER, "Back to my agent" to Page.COMPUTER,
     "Look for updates" to Page.UPDATES, "Install an update" to Page.UPDATES, "What's new" to Page.THINK, "Meet me again" to Page.THINK)
 }

@@ -51,11 +51,12 @@ class CalmTest {
     // Lists join Our things, and only Just Pip has them
     assertTrue(Page.LISTS in Menu.pages(Page.THINGS, true, own = true)); assertFalse(Page.LISTS in Menu.pages(Page.THINGS, true, own = false)) }
   @Test fun everyOldSettingIsStillThereAndTwoTapsDeep() {
+    // next release: "My days" joins Our things (what he gets up to in his box, Days.kt)
     // 0.26: "Mood" became "Temperament" (moods come by themselves now) and "Keep me steady" went, on the owner's decision (FEELINGS.md)
     val old = listOf("Who answers", "Temperament", "How often I write first", "Quiet hours", "Quiet from", "Quiet until", "Colour", "Follow my phone", "Sounds", "Music", "Vibration", "Send voice messages", "Movement", "Dance to music",
       "Put me on the home screen", "Make me your background", "Where I go", "Cards in notifications", "When I tap one", "Things in the way", "Reminders", "Cancel a reminder", "Change a reminder", "Morning note", "Watching", "Stop watching", "Abilities on this phone", "Switch an ability on",
       "Choose me as assistant", "Open my App info", "Gmail", "Google Calendar", "Connect", "Only look or Look and do", "Disconnect", "Add another account", "Connect again", "Cards I can show", "Souvenirs", "Lists", "Tick a thing", "Undo", "Copy out as text", "Delete this list", "Delete this tracker",
-      "Our garden", "Our sky", "Our tunes", "Sand and breathing", "Forget what we made", "Thinking today", "What I remember", "Forget everything", "Name this computer", "Connect another agent",
+      "Our garden", "Our sky", "Our tunes", "My days", "Sand and breathing", "Forget what we made", "Thinking today", "What I remember", "Forget everything", "Name this computer", "Connect another agent",
       "Switch to Just Pip", "Back to my agent", "Look for updates", "Install an update", "What's new", "Meet me again")
     for (o in old) { val p = Menu.index[o]; assertNotNull("$o has a home", p); assertTrue("$o is ${p!!.depth} taps deep", p.depth <= 2 || p == Page.SERVICE && p.parent!!.depth == 1) }
     // the service page is reached from a line in What I can do, whose button already connects: Connect itself is two taps

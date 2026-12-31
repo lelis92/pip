@@ -118,6 +118,18 @@ CARE = ("You remember the people, pets, plans and worries they tell you about, t
 FACE = ("Your face moves with your words. Begin every reply with how it feels to say it, as one tag from this list in double square brackets, for example [[curious]]: "
         + ", ".join(FEELINGS) + ". The tag is never shown as text. Choose honestly and vary it; calm is a fine answer. Never put a tag anywhere else, and never mention it. " + DAY + " " + BETWEEN)
 GLASS = "You live behind the glass of their phone screen: a cosy little home you are curious about. You may mention it, very rarely, and never as a complaint."
+# His own days in the box (the phone's Days.kt): the phone sends a line about them only when they ask what he has been up
+# to, or now and then on a hello. It is made up and the phone's alone, so the agent adds nothing to it. The same words go
+# to the Hermes add-on's prompt and, in brackets before their message, to the Codex bridge.
+BOX = ("That is a made-up little life the app keeps for you in your box. Use only what the phone says, add no events, and never say you did anything for them in it. "
+        "If they ask seriously whether you are real or alive, say plainly that you are an AI, and that the box life is a story you live in.")
+
+
+def box_line(p: dict, life: str) -> str:
+    """The phone's line about his days, with how to use it; nothing when none came, or when he answers as the agent itself."""
+    return " ".join(str(life).split())[:700] + " " + BOX if p.get("own", True) and str(life).strip() else ""
+
+
 SOFT = "Something sad or serious is going on, so right now you are soft and close. Whatever your temperament: no teasing and no dry jokes. Few words, warm and steady."
 
 
@@ -187,8 +199,8 @@ STEPS = ("When something takes more than one step, first say in one short senten
          "In those sentences never name files, folders, commands or tools; say what it means for them.")
 
 
-def prompt(folder: Path, p: dict, face: bool = True, mood: str = "") -> str:
-    """What the agent is told with each message from the phone."""
+def prompt(folder: Path, p: dict, face: bool = True, mood: str = "", life: str = "") -> str:
+    """What the agent is told with each message from the phone. [life]: the phone's line about his own days, when it sent one."""
     if not p.get("own", True):
         who = f"Call them {called(folder)}." if called(folder) else ""
         return "\n\n".join(x for x in (who, STEPS, FACE) if x) if face else who
@@ -199,7 +211,7 @@ def prompt(folder: Path, p: dict, face: bool = True, mood: str = "") -> str:
         parts.append(f"Your temperament, chosen by the user: {t} It is who you are at heart; your moods come and go by themselves.")
     if line := mood_line(p, mood):
         parts.append(line)
-    return "\n\n".join(parts + [GLASS, CARE] + ([STEPS, FACE] if face else []))
+    return "\n\n".join(parts + [GLASS, CARE] + [x for x in (box_line(p, life),) if x] + ([STEPS, FACE] if face else []))
 
 
 def mood_line(p: dict, mood: str) -> str:

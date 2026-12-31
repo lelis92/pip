@@ -26,6 +26,8 @@ object Welcome {
 @Composable fun WelcomePanel(s: Skin, talk: (Boolean) -> Unit) {
   val n = Welcome.step; var difference by remember { mutableStateOf(false) }; var starting by remember { mutableStateOf(false) }; var error by remember { mutableStateOf("") }
   LaunchedEffect(Unit) { while (true) { if (Brain.mood == Mood.SLEEP && !Motion.faceDown) Brain.nudge(); kotlinx.coroutines.delay(1500) } }
+  // the very first moment: he is busy with something of his own, then sees them (Days.kt; the light in his corner comes once this is done)
+  LaunchedEffect(Unit) { if (Welcome.step == 0 && Welcome.route.isEmpty() && Brain.pairing == null) Life.meet() }
   BackHandler(n > 0 || Welcome.route.isNotEmpty()) { if (Welcome.route.isNotEmpty()) Welcome.route("") else Welcome.go(n - 1) }
   if (Brain.pairing != null || Welcome.route == "agent") {
     Column(Modifier.fillMaxSize()) { Box(Modifier.weight(1f)) { AgentHello(s) }; Btn("Back to how I think", s, Modifier.fillMaxWidth()) { Brain.pairing = null; Welcome.route(""); Welcome.go(3) } }; return
@@ -46,7 +48,7 @@ object Welcome {
       Btn(if (starting) "One moment" else "I agree. Let's start", s, Modifier.fillMaxWidth(), fill = true) { val left = 12 - Invite.typed(Invite.pending).length; if (Store.ownAccount == null && left in 1..11) error = if (left == 1) "One more character to go." else "$left more characters to go." else if (!starting) { starting = true; Brain.scope.launch { try { OwnMind.service.start(Invite.normal(Invite.pending)?.let(Invite::pretty) ?: Invite.pending.trim().ifEmpty { null }); Invite.pending = ""; Invite.linked = false; Minds.startOwn(); Welcome.route(""); Welcome.go(4) } catch (e: Exception) { error = Invite.said((e as? ThinkingService.Failure)?.reason, e is java.io.IOException && e !is ThinkingService.Failure) } finally { starting = false } } } }
       Btn(if (Welcome.active) "Back" else "Not now", s, Modifier.fillMaxWidth()) { Welcome.route("") }; return@Column
     }
-    BasicText(when(n) { 0 -> "Hello. I'm Pip. What should I call you?"; 1 -> "Go on, touch my face."; 2 -> "What colour should my light be?"; 3 -> "How shall I think?"; 4 -> "What would you like off your mind?"; 5 -> "May I write to you first, when it matters?"; else -> "Last thing. Hold my face and tell me something." }, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, s.t(38, 800, lh = 1.08f))
+    BasicText(when(n) { 0 -> "Oh! Someone's there. Hello, I'm Pip. What should I call you?"; 1 -> "Go on, touch my face."; 2 -> "What colour should my light be?"; 3 -> "How shall I think?"; 4 -> "What would you like off your mind?"; 5 -> "May I write to you first, when it matters?"; else -> "Last thing. Hold my face and tell me something." }, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, s.t(38, 800, lh = 1.08f))
     when(n) {
       0 -> Field(Brain.you, { Brain.call(it) }, "Your name", s, Modifier.fillMaxWidth()) { Welcome.go(1) }
       1 -> if (Brain.touches > 0) BasicText("Hey! That's how you say hello to me.", style = s.t(24, 700))

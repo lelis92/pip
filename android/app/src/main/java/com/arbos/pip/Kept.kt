@@ -138,13 +138,18 @@ object Kept {
 /** Settings, What we made: one line for each pastime, the whole list behind it, and one way to forget it all. */
 @Composable fun MadePage(s: Skin) { Kept.ensure(); var open by remember { mutableStateOf<Info?>(null) }
   val p = Kept.plants; val sh = Kept.shapes; val tu = Kept.tunes
-  if (Kept.empty) { BasicText("Nothing yet. What we make in Play stays here, on this phone.", style = s.line()); return }
+  if (Kept.empty && Life.days.log.isEmpty()) { BasicText("Nothing yet. What we make in Play stays here, on this phone.", style = s.line()); return }
   BasicText("All of this stays on this phone.", style = s.line())
   val garden = Info("Our garden", if (p.isEmpty()) listOf("Nothing planted yet") else p.take(30).map { "${Kept.kindName(it.kind)}, planted ${Kept.day(it.at)}. ${Kept.stageWords(it.kind, it.stage()).replaceFirstChar { c -> c.uppercase() }}" })
   val sky = Info("Our sky", if (sh.isEmpty()) listOf("No shapes yet") else sh.take(30).map { (it.name.ifBlank { "A shape without a name" }) + ", made ${Kept.day(it.at)}" })
   Setting("Our garden", s, if (p.isEmpty()) "Nothing planted yet" else if (p.size == 1) "1 plant" else "${p.size} plants", icon = Glyphs.LEAF, open = if (p.isEmpty()) null else ({ open = garden }))
   Setting("Our sky", s, if (sh.isEmpty()) "No shapes yet" else if (sh.size == 1) "1 shape" else "${sh.size} shapes", icon = Glyphs.MOON, open = if (sh.isEmpty()) null else ({ open = sky }))
   Setting("Our tunes", s, if (tu.isEmpty()) "None yet" else if (tu.size == 1) "One, from ${Kept.bare(tu[0].at)}" else "${tu.size}, the newest from ${Kept.bare(tu.last().at)}", icon = Glyphs.MUSIC)
+  // his own days (Days.kt): what is kept of them, on this phone; Forget all of it below starts them again
+  val d = Life.days; val names = DaysStory.THREADS.mapNotNull { it.ask }.filter { it.key in d.chosen }.map { a -> a.options[d.answers[a.key]!!].en }
+  val days = Info("My days", listOfNotNull("What I get up to in my box. Made up, and kept on this phone.", if (d.log.isEmpty()) null else "${d.log.size} small things so far, one or two at a time.",
+    if (names.isEmpty()) null else "Names and choices from you: ${names.joinToString(", ")}.", "Forget all of it starts my days again."))
+  Setting("My days", s, if (d.log.isEmpty()) "Nothing yet" else if (names.isNotEmpty()) names.joinToString(", ") else if (d.log.size == 1) "One small thing" else "${d.log.size} small things", icon = Glyphs.SPARKLES, open = { open = days })
   Setting("Sand and breathing", s, listOfNotNull(if (Kept.sand != null) "A sand pattern" else null, if (Kept.breathAt == 0L) null else Breath.short(Kept.pace)).joinToString(", ").ifEmpty { "Nothing kept yet" }, icon = Glyphs.WAVES)
   open?.let { InfoSheet(it) { open = null } }
-  Destructive("Forget all of it", "Forget what we made?", "Yes, forget them", s, listOf("Our garden, our sky, our tunes and the sand.", "They can't come back.")) { Kept.forget() } }
+  Destructive("Forget all of it", "Forget what we made?", "Yes, forget them", s, listOf("Our garden, our sky, our tunes, the sand and my days.", "They can't come back.")) { Kept.forget(); Life.forgetDays() } }
