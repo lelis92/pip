@@ -67,7 +67,9 @@ class Showcase : ComponentActivity() {
     "reading" -> Reading(calm, listOf(1f, .85f, 1f, .6f, .95f, 1f, .7f, 1f, .9f, .5f)) to listOf(.3f, .9f, 1.6f, 4f, 7f, 10f, 13f, 16f)
     "goodnight" -> Goodnight(calm) to listOf(.3f, .8f, 1.6f, 2.3f, 2.9f, 3.6f, 4.6f, 5.2f)
     "morning" -> Morning(calm) to listOf(.3f, 1f, 1.9f, 2.4f, 2.85f, 3.2f, 3.66f, 4.6f)
-    else -> Pebbles(calm, true, walkIn = true) to listOf(.3f, 1f, 1.35f, 2.3f, 3.7f, 4.6f, 5.4f, 6.6f) } }
+    // a scene of his days by its story name (light:notice, hum:tune), eight moments across it
+    else -> if (':' in name || name == "meet") (DaysScenes.make(name, calm) ?: DayMeet(calm)).let { sc -> sc to List(8) { (it + .5f) * sc.length / 8.5f } }
+    else Pebbles(calm, true, walkIn = true) to listOf(.3f, 1f, 1.35f, 2.3f, 3.7f, 4.6f, 5.4f, 6.6f) } }
   // one panel per picture: a panel's shader is shared by everything it has drawn in a frame
   val frames = remember(sc) { LightFace().strip(sc, times) }; val panels = remember { List(8) { LightPanel() } }
   Column(Modifier.fillMaxSize().statusBarsPadding().padding(16.dp), Arrangement.spacedBy(Gap.s)) {

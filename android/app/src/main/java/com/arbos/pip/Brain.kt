@@ -209,7 +209,7 @@ object Brain {
   const val SHOW = "Show me what you can do"
   fun tell(raw: String, print: String? = null, secs: Int = 0) { Life.heard(raw); if (raw == SHOW) return showOff(); if (held == null && Singing.request(raw.trim())) { typed = -1; return }; Hands.resume(); val h = held; if (Minds.isOwn && h?.file != null && !Eyes.can(h)) { held = null; jot(Eyes.rules.said(Minds.lang ?: "en", "cannot")); return }; val t = listOfNotNull(raw.trim().ifEmpty { null }, h?.text).joinToString("\n"); if (t.isEmpty() && h?.file == null) return
     if (Meet.on) Meet.end(quiet = true); Heart.before(t); if (print != null) Tips.used("voice"); if (h?.file != null) Tips.used(if (h.print == null) "photo" else "voice"); focus = null
-    val id = Seal.id(); val o = JSONObject().put("k", "say").put("text", t).put("feel", Heart.feel); if (h?.file != null) o.put("files", org.json.JSONArray().put(Link.sendFile(h.file, h.name, h.mime ?: "application/octet-stream")))
+    val id = Seal.id(); val o = JSONObject().put("k", "say").put("text", t).put("feel", Heart.feel); if (!Minds.isOwn) Life.agentLine(t, h?.file != null)?.let { o.put("life", it) }; if (h?.file != null) o.put("files", org.json.JSONArray().put(Link.sendFile(h.file, h.name, h.mime ?: "application/octet-stream")))
     held = null; typed = -1; queue.clear(); reveal?.cancel(); words = 9999; put(Msg(id, true, t, file = h?.file?.path, name = h?.name, mime = h?.mime, print = h?.print ?: print, secs = h?.secs ?: secs)); if (Minds.isOwn) { OwnMind.tell(t, h); return } else Link.send(o, id)
     if (paired && online != false) work(true) else rest() }
   fun answer(m: Msg, value: Any, label: String) { val q = m.ask ?: return; if (m.done != null) return; charge = 0f; put(m.copy(done = label)); Notes.clear(m)

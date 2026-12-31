@@ -91,8 +91,15 @@ object OwnMind : Mind {
         val looked = eyes != null || Looking.recent(messages)
         val tier = if (Drawing.tier(text) == "hard" || rules.careful(text, lastSaid(messages)) || looked && Eyes.rules.risky(text)) "hard" else "everyday"
         // one thing he remembers, when the phone allows it now (Care.kt); never on a hard or busy message, and never while he is cross
-        val nowZ = java.time.ZonedDateTime.now(); val asked = Minds.careTurn(text, rules.careful(text, lastSaid(messages)), rules.sad(text), rules.detail(text), Heart.soreNow == "cross", eyes != null, nowZ)
-        val phone = rules.phoneBlock(nowZ, Minds.lang!!, rules.how(text)).removeSuffix("</phone>") + OwnSelf.mood(Heart.feel, Brain.temper) + (asked?.let { " " + Minds.care.offer(it, Minds.meta[it]!!, nowZ) } ?: "") + Lists.index(text) + "</phone>"
+        val nowZ = java.time.ZonedDateTime.now(); val careful = rules.careful(text, lastSaid(messages))
+        // his own days (Days.kt): when they ask what he has been up to, or now and then on a hello; never beside a caring offer
+        val start = Minds.care.conversation(Store.prefs.getLong("careTurn", 0), Store.prefs.getLong("careStart", 0), nowZ.toInstant().toEpochMilli())
+        val talk = Days.Talk(Days.asked(text), Days.greeting(text), careful, rules.sad(text), rules.detail(text), Heart.soreNow, eyes != null, Regex("\\p{L}+").findAll(text).count(), offer = false, answered = Life.answeredLately())
+        var dayMode = Days.mode(Life.days, talk, nowZ, start)
+        val asked = Minds.careTurn(text, careful, rules.sad(text), rules.detail(text), Heart.soreNow == "cross", eyes != null, nowZ, quiet = dayMode != null && dayMode != Days.Mode.BRING)
+        if (asked != null) dayMode = null
+        val days = dayMode?.let { m -> Days.told(Life.days, Minds.lang!!, m, nowZ).also { Life.keepDays(Days.said(Life.days, nowZ)); if (m == Days.Mode.ANSWERED) Life.toldAnswer() } } ?: ""
+        val phone = rules.phoneBlock(nowZ, Minds.lang!!, rules.how(text)).removeSuffix("</phone>") + OwnSelf.mood(Heart.feel, Brain.temper) + (asked?.let { " " + Minds.care.offer(it, Minds.meta[it]!!, nowZ) } ?: "") + days + Lists.index(text) + "</phone>"
         messages.put(block("user", JSONArray().apply { if (text.isNotBlank() || eyes == null) put(text(text)); eyes?.blocks?.forEach { put(it) }; put(text(if (eyes != null) eyes.note + " " + phone else phone)) }))
         val done = mutableListOf<Pair<String, Boolean>>()
         var shown = round(messages, tier, done) ?: return@launch
@@ -235,7 +242,7 @@ object OwnMind : Mind {
       // nobody else uses this phone's push address now: let Google forget it too
       if (BuildConfig.FCM_APP.isNotEmpty()) runCatching { com.google.firebase.messaging.FirebaseMessaging.getInstance().deleteToken() }; Link.token = null
       Store.prefs.edit().remove("mindWay").remove("welcomeDone").remove("metAt").remove("welcomeWants").apply()
-      Minds.isOwn = false; Brain.call(""); Heart.wipe()
+      Minds.isOwn = false; Brain.call(""); Heart.wipe(); Life.forgetDays()
       listOf("files", "in", "out").forEach { Store.dir(it).deleteRecursively() }; Brain.paired = false; Welcome.route(""); Welcome.go(3); Brain.rest()
     } finally { gate.unlock() }
   }
@@ -258,8 +265,10 @@ object Minds {
   /** A note changed in What I remember keeps when it was said; its day is worked out again from the new words. */
   fun edit(i: Int, text: String) { if (i !in notes.indices) return; val old = notes[i]; notes[i] = text; meta.remove(old)?.let { meta[text] = care.edited(it, text, java.time.ZonedDateTime.now()) }; saveNotes() }
   /** The one thing he may ask about in this message, or null; offering it is counted at once (Care.pick). */
-  fun careTurn(text: String, careful: Boolean, sad: Boolean, detail: Boolean, cross: Boolean, file: Boolean, now: java.time.ZonedDateTime): String? { val p = Store.prefs; val t = now.toInstant().toEpochMilli()
+  fun careTurn(text: String, careful: Boolean, sad: Boolean, detail: Boolean, cross: Boolean, file: Boolean, now: java.time.ZonedDateTime, quiet: Boolean = false): String? { val p = Store.prefs; val t = now.toInstant().toEpochMilli()
     val start = care.conversation(p.getLong("careTurn", 0), p.getLong("careStart", 0), t); p.edit().putLong("careTurn", t).putLong("careStart", start).apply()
+    // his own days take this message (they asked what he has been up to): no caring offer beside it
+    if (quiet) return null
     val words = Regex("\\p{L}+").findAll(text).count()
     val n = care.pick(notes.mapNotNull { n -> meta[n]?.let { n to it } }, now, Care.Turn(careful, sad, detail, cross, words, file), start, p.getLong("careOffer", 0)) ?: return null
     meta[n] = meta[n]!!.let { it.copy(offers = it.offers + 1) }; p.edit().putLong("careOffer", t).apply(); saveNotes(); return n }
