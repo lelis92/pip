@@ -26,7 +26,9 @@ private val RND = FloatArray(COLS * COLS) { rnd(it % COLS, it / COLS) }
 private fun noise(i: Int, j: Int) = if (i in 0 until COLS && j in 0 until COLS) RND[j * COLS + i] else rnd(i, j)
 private fun sat(v: Float) = v.coerceIn(0f, 1f)
 
-class LightInput { var touch: Offset? = null; var ripple = Offset.Zero; var rippleAt = -9f }
+class LightInput { var touch: Offset? = null; var ripple = Offset.Zero; var rippleAt = -9f
+  /** The new look only (PxPanel.aim): turns a finger on the box (-1..1 each way) into the same place on his round face. */
+  var aim: ((Offset) -> Offset)? = null }
 
 class LightFace {
   private val v = Pose().arr(); private val vel = FloatArray(v.size)
@@ -90,6 +92,14 @@ class LightFace {
     if (panic > .02f) { val p = Pose(hL = 4.5f, hR = 4.5f, w = 2.8f, mw = 2.2f, curve = -.5f, open = 1.7f + .4f * sin(t * 30), brow = 1f, bL = 1.5f, bR = 1.5f, lx = .8f * sin(t * 26)).arr(); for (i in g.indices) g[i] += (p[i] - g[i]) * panic }
     (body ?: Behind.app.takeIf { hold == null })?.pose(g, t)
   }
+
+  // ---- the new look (beta, PxFace.kt) draws what this works out: his face, where the box has him, what is in his lights
+  private var covered = false; private var dimmed = 1f; private var hushed = false
+  private val picLit: (Int, Int) -> Boolean = { x, y -> scene?.lit(x, y) == true }
+  /** Fills [f] with this frame, after [step]. */
+  internal fun look(f: PxFace.Frame) { f.face = v; f.blink = blink; f.slide = sx; f.rise = sy; f.turn = lvl; f.squash = squash
+    f.covered = covered; f.glyph = glyph; f.glyphRows = G[g]; f.fly = fly; f.mail = g == "mail"
+    f.art = if (scene != null) art else 0f; f.pic = picLit; hop.copyInto(f.hop); f.dim = dimmed; f.hush = hushed }
 
   /** A face to show instead of his own moods, for pictures and pastimes. bare leaves out the shimmer of the lights around him. */
   var hold: Pose? = null; var bare = false; /** The face in the app: only this one dances to music. */ var party = false; private var saidN = -1; private var saidAt = -9f; private var nodAt = -9f
@@ -179,7 +189,7 @@ class LightFace {
     // a scene that is leaving gives his face back at once; only its lights take a moment to go
     stage(t, preview)?.takeIf { it.endAt < 0 }?.let { sc -> sc.pose(stageTime(sc, t))?.let { return it } }
     val m = if (preview) Mood.IDLE else Brain.mood
-    inp.touch?.let { if (m != Mood.POKED && m != Mood.DIZZY && m != Mood.ASK && m != Mood.HEAR && m != Mood.PURR && m != Mood.PLAY) return Pose(lx = it.x * 4.6f, ly = it.y * 3.2f, x = it.x * 2f, y = it.y, hL = 3.7f, hR = 3.7f, mw = 2.6f, curve = .7f, mx = it.x * 2.4f, tilt = it.x * .07f) }
+    inp.touch?.let { if (m != Mood.POKED && m != Mood.DIZZY && m != Mood.ASK && m != Mood.HEAR && m != Mood.PURR && m != Mood.PLAY) return Touch.follow(it.x, it.y) }
     if (party && !preview) {
       inputFace(m, t)?.let { return it }
       if (m == Mood.IDLE && inp.touch == null) Party.pose()?.let { return it }
@@ -197,40 +207,24 @@ class LightFace {
       Mood.ASK -> { val c = Brain.charge; Pose(ly = 3.1f - 2.6f * c, hL = 3.1f + c * 1.2f, hR = 3.9f + c * .5f, mw = 2.3f - c * .7f, curve = -.1f, open = c * 1.6f, brow = 1f, bL = .1f + c, bR = 1.1f, tilt = -.07f * (1 - c), x = if (c > .02f) .18f * sin(t * 38) * c else 0f) }
       Mood.HEAR -> { val l = Brain.level; Pose(lx = 1.6f * sin(t * 1.7f) * (.3f + l), ly = -.6f, hL = 3.7f + l * .9f, hR = 3.7f + l * .9f, w = 2.6f, mw = 2.2f + l, curve = .8f, open = .2f + l * .9f, brow = 1f, bL = .3f + l, bR = .3f + l, tilt = .09f + .03f * sin(t * 1.3f), y = -.4f) }
       Mood.WORRY -> Pose(lx = 3.6f * sin(t * .7f), ly = 1.2f, lid = .26f, slope = -.38f, mw = 2.8f, curve = -1.1f, brow = 1f, bL = .5f, bR = .5f, y = .6f)
-      Mood.PURR -> Pose(hL = .5f, hR = .5f, joy = .85f, mw = 4.2f, curve = 2.1f, x = .16f * sin(t * 60), y = .5f + .4f * sin(t * 3.9f), tilt = .07f * sin(t * 1.9f))
+      Mood.PURR -> Touch.purr(t)
       Mood.EAT -> { val c = abs(sin(t * 9.2f)); Pose(ly = 1.4f, hL = 2.6f, hR = 2.6f, joy = .35f, mw = 3.4f + .8f * c, curve = .6f, open = 2.1f * c, y = .5f * c) }
       // keeping an eye out: a slow look aside, one eye a little wider, then back (Jobs.glance)
       Mood.PEEK -> { val k = if (Brain.calm) 1f else (t * .9f).coerceAtMost(1f); Pose(lx = 4.6f * k, ly = -.8f * k, hL = 3.3f, hR = 3.9f, w = 2.6f, mw = 2.2f, curve = .5f, brow = 1f, bL = .2f, bR = .9f * k, tilt = .05f * k) }
       Mood.LIFT -> Pose(ly = -2.2f, hL = 4.1f, hR = 4.1f, w = 2.7f, mw = 3f, curve = 1.6f, open = .5f, brow = 1f, bL = 1.2f, bR = 1.2f, y = -.7f)
-      Mood.GLAD -> Pose(joy = 1f, mw = 5.2f, curve = 2.4f, open = .7f + .3f * sin(t * 5), y = -.7f * abs(sin(t * 4.2f)), tilt = .06f * sin(t * 2.1f))
+      Mood.GLAD -> Touch.glad(t)
       Mood.SHRUG -> Pose(lid = .42f, mw = 3.2f, curve = -.2f, mx = 1.2f, brow = 1f, bL = .9f, bR = .9f, tilt = .07f, lx = 2.2f)
-      Mood.SLEEP -> Pose(hL = .42f, hR = .42f, w = 2.7f, mw = 1.3f, curve = .2f, open = .45f + .4f * sin(t * 1.3f), y = 1.2f + .5f * sin(t * 1.3f), tilt = .08f)
+      Mood.SLEEP -> Touch.sleep(t)
       Mood.POKED -> touched((System.currentTimeMillis() - Brain.reactedAt) / 1000f, t)
       Mood.PLAY -> Pose(lx = ((ballX - 17.5f) / 18f * 6f).coerceIn(-5f, 5f), ly = ((ballY - 12f) / 13f * 4f).coerceIn(-3.4f, 3.6f), hL = 3.8f, hR = 3.8f, w = 2.6f, mw = 3.6f, curve = 1.7f, open = if (ballY < 7) 1.1f else .3f, x = ((ballX - 17.5f) / 18f * 2f), tilt = (ballX - 17.5f) / 18f * .07f, y = if (t - nudgeAt < .16f) 1.4f else 0f)
-      Mood.DIZZY -> Pose(spin = 1f, mw = 3.4f, curve = .5f * sin(t * 6), tilt = .13f * sin(t * 4), x = 1.2f * sin(t * 4))
+      Mood.DIZZY -> Touch.dizzy(t)
       Mood.TOUR -> when (Brain.tour) { 1 -> Pose(lx = -5f, hL = 3.7f); 2 -> Pose(lx = 5f, hR = 3.7f); 3 -> Pose(joy = 1f, mw = 5.4f, curve = 2.6f, open = 1f)
         4 -> Pose(hL = 4.4f, hR = 4.4f, w = 3f, mw = 1.4f, open = 1.9f, curve = 0f, brow = 1f, bL = 1.4f, bR = 1.4f); 5 -> Pose(lid = .38f, slope = .42f, mw = 3.6f, curve = -1.5f, brow = 1f, bL = -.9f, bR = -.9f)
         6 -> Pose(hR = .42f, mw = 4.4f, curve = 2f, tilt = .1f); 7 -> Pose(lid = .30f, slope = -.4f, mw = 3f, curve = -1.4f, ly = 1.6f); 8 -> Pose(spin = 1f, mw = 3f, curve = .4f, tilt = .1f * sin(t * 4)); else -> Pose() }
     }
   }
   /** Every way he can take a touch. q is the seconds since it landed. */
-  private fun touched(q: Float, t: Float, k: String = Brain.reaction, px: Float = Brain.touchX, py: Float = Brain.touchY): Pose { val side = if (px < 0) -1f else 1f
-    return when (k) {
-      "boop" -> if (q < .5f) Pose(lx = px * 5f, ly = 1.2f + py * 3f, hL = 3.8f, hR = 3.8f, mw = 1.5f, curve = .2f, open = .5f, brow = 1f, bL = .7f, bR = .7f, y = .5f) else Pose(mw = 4.8f, curve = 2.1f, lx = px * 2f, tilt = .06f * side)
-      "wink" -> Pose(hL = if (side < 0) .42f else 3.5f, hR = if (side < 0) 3.5f else .42f, mw = 4.6f, curve = 2f, mx = side, tilt = .09f * side)
-      "giggle" -> { val k = abs(sin(q * 21f)); Pose(joy = 1f, mw = 4.8f, curve = 2.2f, open = .4f + .8f * k, y = .9f * k, x = .5f * sin(q * 27f), tilt = .05f * sin(q * 13f)) }
-      "wince" -> if (q < .75f) Pose(hL = if (side < 0) .42f else 2.7f, hR = if (side < 0) 2.7f else .42f, slope = .1f, mw = 2.6f, curve = -.8f, x = -side * 1.6f, tilt = -side * .07f, brow = 1f, bL = -.4f, bR = -.4f) else Pose(lx = side * 2f, lid = .12f, mw = 3f, curve = .5f, x = -side * .8f)
-      "dodge" -> if (q < 1.1f) Pose(x = -side * 6.5f, lx = side * 4.6f, hL = 3.9f, hR = 3.9f, mw = 1.8f, curve = .2f, open = .4f, brow = 1f, bL = 1f, bR = 1f, tilt = -side * .1f) else Pose(lx = side * 3f, x = -side * 1.5f, lid = .15f, mw = 4.4f, curve = 1.9f, mx = side)
-      "peek" -> if (q < .7f) Pose(hL = .42f, hR = .42f, mw = 1.8f, curve = -.2f, y = .6f) else if (q < 1.4f) Pose(hL = if (side < 0) 3f else .42f, hR = if (side < 0) .42f else 3f, lx = side * 1.6f, mw = 2f, curve = .3f, brow = 1f, bL = .4f, bR = .4f) else Pose(mw = 4.6f, curve = 2f)
-      "sneeze" -> if (q < .75f) { val k = q / .75f; Pose(ly = -1.5f * k, lid = .55f * k, open = .6f + 1.7f * k, mw = 2.2f, curve = 0f, y = -2f * k, brow = 1f, bL = 1.3f * k, bR = 1.3f * k, x = .25f * k * sin(t * 40f)) } else if (q < 1f) Pose(hL = .42f, hR = .42f, y = 3.4f, mw = 3f, curve = -.4f, open = .4f) else Pose(lid = .22f, hL = 2.8f, hR = 3.5f, mw = 2.2f, curve = .3f, lx = 1.4f * sin(q * 8f))
-      "yes" -> Pose(lx = px * 2f, lid = .3f, mw = 2.8f, curve = .05f, brow = 1f, bL = -.1f, bR = 1.2f, tilt = -.04f)
-      "lookup" -> Pose(ly = -3.4f, lx = px * 3f, hL = 3.7f, hR = 3.7f, mw = 2.2f, curve = .5f, open = .3f, brow = 1f, bL = 1f, bR = 1f, y = .5f)
-      "nuzzle" -> Pose(joy = .9f, hL = .8f, hR = .8f, mw = 4f, curve = 2f, x = px * 3f + .5f * sin(t * 7f), y = py * 2f, tilt = px * .12f)
-      "hop" -> { val k = abs(sin(q * 6.2f)); Pose(joy = .7f, mw = 4.8f, curve = 2.2f, open = .5f * k, y = -3.4f * k + .6f) }
-      "yawn" -> { val k = sin((q / 2f).coerceIn(0f, 1f) * PI.toFloat()); Pose(lid = .25f + .5f * k, mw = 2.4f + .5f * k, curve = 0f, open = 2.8f * k, y = -.8f * k, tilt = .06f) }
-      "grumble" -> Pose(slope = .36f, lid = .34f, lx = -px * 4f, mw = 3.2f, curve = -1f + .15f * sin(t * 22f), mx = .5f * sin(t * 17f), brow = 1f, bL = -.8f, bR = -.8f)
-      "oneeye" -> Pose(hL = if (q < .5f) .42f else 1.7f, hR = .42f, lid = .1f, mw = 1.6f, curve = -.1f, y = 1.2f, tilt = .08f)
-      else -> Pose(hL = 4.3f, hR = 4.3f, w = 2.9f, mw = 1.5f, curve = 0f, open = 1.5f, brow = 1f, bL = 1.3f, bR = 1.3f, y = -.5f) } }
+  private fun touched(q: Float, t: Float, k: String = Brain.reaction, px: Float = Brain.touchX, py: Float = Brain.touchY): Pose = Touch.pose(k, q, t, px, py)
 
   // ---- a ball made of light. It falls the way the phone is held, and a tap sends it back up.
   private var ballX = 17.5f; private var ballY = -3f; private var bvx = 0f; private var bvy = 0f; private var playing = false; private var bats = 0; private var nudgeAt = -9f
@@ -289,6 +283,7 @@ class LightFace {
     sc?.frame(sct); val scDraws = sc != null && sc.draws(sct); val shade = if (sc === staged && sc != null) sc.dim(sct) else if (party && !preview && wallpaper == null) Life.dim() else 1f
     // dimmed for the night, his air goes down the most and his face less, so a sleeping face still reads
     val faceShade = 1 - (1 - shade) * .3f
+    covered = scDraws || own && (Looking.lights != null || ListMoment.frame != null) || !preview && playing; dimmed = shade; hushed = sc?.hush == true
     val lensOpen = if (v[20] > .02f) v[20] * sat((min(v[2], v[3]) * blink - .6f) / 1.6f) else 0f
     // the air's two slow waves, as sines of each light's fixed phase turned by the time: four sines a frame, not two per light
     if (airW != width || airH != height) { airW = width; airH = height; val n = width * height
@@ -348,9 +343,13 @@ class LightFace {
       val a = floor(x + .5f).toInt(); val b = floor(y + .5f).toInt(); if (a in 0..s && b in 0..s && (b == 0 || b == s || a == s - b)) o = max(o, sin(p * PI.toFloat())) }; return o }
 }
 
-@Composable fun LightCanvas(m: Modifier, now: () -> Float, inp: LightInput, ink: () -> Color, preview: Boolean = false, party: Boolean = false) {
+/** [round]: the beta new look (NewLook.kt), the same face drawn round in his room; it can change at any time. */
+@Composable fun LightCanvas(m: Modifier, now: () -> Float, inp: LightInput, ink: () -> Color, preview: Boolean = false, party: Boolean = false, round: Boolean = false) {
   val face = remember { LightFace() }; face.party = party; val panel = remember { LightPanel() }
-  val clock by rememberUpdatedState(now); val touch by rememberUpdatedState(inp)
+  val clock by rememberUpdatedState(now); val touch by rememberUpdatedState(inp); val isRound by rememberUpdatedState(round)
+  // made only once the new look is first switched on, so the old look carries none of it
+  val pxBox = remember { lazy { PxPanel() } }
+  inp.aim = if (round) pxBox.value::aim else null
   // he moves every frame, but is drawn again only when a light has visibly changed: a face at rest, or the slow air of
   // reduced motion, then costs the drawing thread nothing, and a key typed meanwhile is not kept waiting behind a frame
   var shown by remember { mutableIntStateOf(0) }
@@ -362,9 +361,9 @@ class LightFace {
       // his own life ticks with his face in the app; a scene playing (or his lights coming back up) counts as stirred
       if (party && !preview) Life.tick(touch.touch != null)
       val stirred = touch.touch != null || touch.rippleAt != ripple || Brain.mood != mood || Brain.typed != typed || Brain.words != words || Brain.scene !== scene || Looking.lights != null || ListMoment.frame != null || party && (Life.now != null || Life.dimming)
-      if (!stirred && Brain.calm && panel.drifting && ns - at < 100_000_000L) return@withFrameNanos
+      if (!stirred && Brain.calm && (if (isRound) pxBox.value.still else panel.drifting) && ns - at < 100_000_000L) return@withFrameNanos
       val gap = if (at == 0L) 0f else (ns - at) / 1e9f; at = ns; ripple = touch.rippleAt; mood = Brain.mood; typed = Brain.typed; words = Brain.words; scene = Brain.scene
       face.step(clock(), touch, preview, panel.out); panel.pace(gap)
-      if (panel.moved()) shown++ } }
-  Canvas(m.graphicsLayer()) { shown; panel.draw(this, ink()) }
+      if (isRound) { if (pxBox.value.step(face, clock(), touch, panel.out)) shown++ } else if (panel.moved()) shown++ } }
+  Canvas(m.graphicsLayer()) { shown; if (round) pxBox.value.draw(this) else panel.draw(this, ink()) }
 }
