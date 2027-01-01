@@ -31,7 +31,7 @@ internal object Menu {
   val index: Map<String, Page> = mapOf(
     "Who answers" to Page.CHARACTER, "Temperament" to Page.CHARACTER,
     "How often I write first" to Page.FIRST, "Quiet hours" to Page.FIRST, "Quiet from" to Page.FIRST, "Quiet until" to Page.FIRST,
-    "Colour" to Page.LOOK, "Follow my phone" to Page.LOOK, "Sounds" to Page.LOOK, "Music" to Page.LOOK, "Vibration" to Page.LOOK, "Send voice messages" to Page.LOOK, "Movement" to Page.LOOK, "Dance to music" to Page.LOOK,
+    "Colour" to Page.LOOK, "Follow my phone" to Page.LOOK, "Sounds" to Page.LOOK, "Music" to Page.LOOK, "Vibration" to Page.LOOK, "Send voice messages" to Page.LOOK, "Movement" to Page.LOOK, "Dance to music" to Page.LOOK, "New look (beta)" to Page.LOOK,
     "Put me on the home screen" to Page.BACKGROUND, "Make me your background" to Page.BACKGROUND, "Where I go" to Page.BACKGROUND,
     "Cards in notifications" to Page.REACH, "When I tap one" to Page.REACH, "Things in the way" to Page.REACH,
     "Reminders" to Page.BELLS, "Cancel a reminder" to Page.BELLS, "Change a reminder" to Page.BELLS, "Morning note" to Page.BELLS, "Watching" to Page.BELLS, "Stop watching" to Page.BELLS,

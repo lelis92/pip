@@ -35,6 +35,9 @@ class Fall {
   private var normalY: Float? = null
   private var falling = false
   private var recovery: Spot? = null
+  /** Where he goes back to once the phone is level again; by default the nearest point of the roaming band. The
+   *  new look's room (PxWorld.kt) sends him back to his spot on the floor. */
+  var rest: ((Float, Float) -> Spot)? = null
 
   // Project the whole upright box, including half a light at either edge.
   val halfWidth get() = extent(cos(angle), sin(angle))
@@ -81,7 +84,7 @@ class Fall {
     if (!active) { x = fromX; y = fromY; active = true }
     val middle = !s.roam
     if (falling) recovery = null
-    else if (recovery == null) recovery = room.near(x, y)
+    else if (recovery == null) recovery = rest?.invoke(x, y) ?: room.near(x, y)
 
     // Ignore cross-axis noise so a sideways hold stays put along the wall.
     val ax = if (falling && abs(gx) > .09f) gx else 0f

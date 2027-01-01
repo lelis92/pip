@@ -11,7 +11,7 @@ object Motion : SensorEventListener {
   var rx = 0f; var ry = 0f; var speed = 0f
   var shakes = 0; var faceDown = false
   private var bx = 0f; private var by = 0f; private var fresh = true; private var lastNs = 0L; private var px = 0f; private var py = 0f
-  private var hasGravity = false; private var downSince = 0L; private var swings = 0; private var swingAt = 0L; private var swingX = 0f; private var swingY = 0f; private var swingZ = 0f; private var shookAt = 0L
+  private var hasGravity = false; private var downSince = 0L
   private var ax = 0f; private var ay = 9f; private var az = 3f; private var accNs = 0L          // slow average, so a shake stands out against it
   private var restSince = 0L; private var resting = false
   private var sm: SensorManager? = null; private var vib: Vibrator? = null
@@ -47,11 +47,7 @@ object Motion : SensorEventListener {
     else if (z > -6f) { downSince = 0; if (faceDown) { faceDown = false; Brain.faceDown(false) } }
   }
   /** A shake is three hard swings, each against the one before, inside 0.9 seconds. */
-  private fun shake(x: Float, y: Float, z: Float, ms: Long) {
-    if (x * x + y * y + z * z < 12f * 12f) return
-    if (ms - swingAt > 900) swings = 0
-    if (swings == 0 || x * swingX + y * swingY + z * swingZ < 0) { swings++; swingAt = ms; swingX = x; swingY = y; swingZ = z }
-    if (swings >= 3 && ms - shookAt > 2600) { shookAt = ms; swings = 0; if (!Brain.calm) { shakes++; Brain.shaken() } }
-  }
+  private val shaker = Shake()
+  private fun shake(x: Float, y: Float, z: Float, ms: Long) { if (shaker.feed(x, y, z, ms) && !Brain.calm) { shakes++; Brain.shaken() } }
   fun knock(heavy: Boolean = false) { if (Brain.haptics) vib?.vibrate(VibrationEffect.createPredefined(if (heavy) VibrationEffect.EFFECT_HEAVY_CLICK else VibrationEffect.EFFECT_CLICK)) }
 }
