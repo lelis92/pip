@@ -26,7 +26,7 @@ import kotlin.math.min
  * changes and restored when the app opens (DenLife.kt); while the app is not on screen nothing is stepped at all.
  */
 class DenPanel {
-  private var grow = 0
+  private var grow = 0; private var greet = false; private var ripple = -9f; private var feltKind: String? = null; private var feltAt = 0L
   /** The life kept on the phone (declared before the room, which is opened from it). */
   private var kept = DenLife.State()
   var room = open(0); private set
@@ -63,6 +63,8 @@ class DenPanel {
     // opened in the light of the hour: by day the lamp is off (he switches it when the light changes in front of you)
     r.sky = DenSky.at(n); r.lampOn = if (r.sky.phase == DenSky.Phase.DAY || r.sky.phase == DenSky.Phase.DAWN) 0f else 1f
     if (o.caught && o.item != null && o.slot != null) r.caughtCarrying(o.item, o.slot)
+    // back after a while (not caught at something): he waves hello once he is settled
+    greet = !o.caught && !o.asLeft
     keep(o.state.copy(placed = emptyList()))
     return r }
   private fun keep(s: DenLife.State) { kept = s; Store.prefs.edit().putString("den", DenLife.write(s)).apply() }
@@ -93,6 +95,9 @@ class DenPanel {
     r.glyph = f.glyphRows; r.glyphOn = f.glyph; r.glyphFly = f.fly * 20f
     if (f.dim < .6f) r.lampDim = max(r.lampDim, 1 - f.dim)
     // the phone: gravity on the screen and its push when shaken, in g
+    // a touch (0.29 and before had him take every one; since 0.31 his body and arms do too): what Brain made of it
+    touch(r, m, inp)
+    if (greet && r.t > 1.5f) { greet = false; if (r.free) r.greet() }
     val gx = -Motion.gx / 9.8f; val gy = Motion.gy / 9.8f
     // the phone's push, in g on the screen (its y is the phone's y upside down); a jolt under .15 g is a hand, not a shake
     if (Motion.lx != lastLx || Motion.ly != lastLy) { lastLx = Motion.lx; lastLy = Motion.ly; pushAt = t }
@@ -131,13 +136,22 @@ class DenPanel {
       "reset" -> { Store.prefs.edit().remove("den").apply(); room = open(grow); drawnVersion = -1 }
     } }
 
+  /** Hands the app's touch of the moment to the room (DenTouch.kind), where a finger rests, and where a tap landed. */
+  private fun touch(r: DenRoom, m: Mood, inp: LightInput) {
+    val kind = DenTouch.kind(m.name, Brain.reaction)
+    if (kind != feltKind) { feltKind = kind; feltAt = System.currentTimeMillis() }
+    val age = if (m == Mood.POKED) (System.currentTimeMillis() - Brain.reactedAt) / 1000f else (System.currentTimeMillis() - feltAt) / 1000f
+    r.touch(kind, age, Brain.touchX, Brain.touchY, Brain.touches)
+    val f = inp.touch; val p = r.pip
+    if (f != null && cell > 0f) { val u = f.x * 16f; val v = f.y * 14f; val fx = p.rootX + p.upX * 18f; val fy = p.rootY + p.upY * 18f
+      r.finger(fx + u * kotlin.math.cos(p.angle) - v * kotlin.math.sin(p.angle), fy + u * kotlin.math.sin(p.angle) + v * kotlin.math.cos(p.angle)) } else r.finger(null, null)
+    if (inp.rippleAt != ripple) { ripple = inp.rippleAt; if (cell > 0f && w > 0f) r.ripple((inp.ripple.x / COLS * w - ox) / cell, (inp.ripple.y / ROWS * h - oy) / cell) } }
+
   /** A finger on the box (-1..1 each way): on Pip it is a place on his face (as the old box had it); else -1 marks it. */
   fun aim(q: Offset): Offset { if (cell <= 0f) return q
-    val x = ((q.x + 1) / 2 * w - ox) / cell; val y = ((q.y + 1) / 2 * h - oy) / cell; val p = room.pip
-    // his face's middle, 18 lights up his body from his feet, in his own turned frame
-    val fx = p.rootX + p.upX * 18f; val fy = p.rootY + p.upY * 18f
-    val dx = x - fx; val dy = y - fy; val u = dx * kotlin.math.cos(p.angle) + dy * kotlin.math.sin(p.angle); val v = -dx * kotlin.math.sin(p.angle) + dy * kotlin.math.cos(p.angle)
-    return Offset(u / 16f, v / 14f) }
+    val x = ((q.x + 1) / 2 * w - ox) / cell; val y = ((q.y + 1) / 2 * h - oy) / cell
+    // his face's middle, 18 lights up his body from his feet, in his own turned frame (DenPip.onFace)
+    val (u, v) = room.pip.onFace(x, y); return Offset(u, v) }
   /** A tap at (-1..1 each way): 0 it is on Pip (a poke), 1 the room took it (he goes to it), 2 the pill (Talk). */
   fun tap(q: Offset): Int { if (cell <= 0f) return 0
     val x = ((q.x + 1) / 2 * w - ox) / cell; val y = ((q.y + 1) / 2 * h - oy) / cell
