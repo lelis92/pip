@@ -15,7 +15,7 @@ class DenTouchTest {
 
   @Test fun aTapOnHimIsATapOnHimAndLandsOnHisFace() {
     val r = settled(); val p = r.pip
-    val eyeY = p.rootY - 18f
+    val eyeY = p.rootY - 20f
     assertEquals("a tap on his face is on him", DenRoom.Tap.PIP, r.tap(p.rootX, eyeY))
     assertEquals("a tap on his belly is on him", DenRoom.Tap.PIP, r.tap(p.rootX, p.rootY - 6f))
     // Heart.kt's zones: his eye, the top of his head, his side
@@ -57,8 +57,14 @@ class DenTouchTest {
     assertEquals(DenPip.Act.SIT, p.act)
     for (s in 0..1) { assertTrue("hand $s on the floor (%.1f)".format(p.hand[s * 2 + 1]), p.hand[s * 2 + 1] < 4f); assertTrue("hand $s in front, between his feet", abs(p.hand[s * 2]) < 7f) }
     // at rest nothing of him changes from frame to frame but his breath and blinks
-    r.draw(); val a = r.out.copyOf(); repeat(6) { r.step(1 / 60f, 0f, 1f) }; r.draw()
-    assertTrue("still (${a.indices.count { a[it] != r.out[it] }} lights changed)", a.indices.count { a[it] != r.out[it] } <= 30)
+    // (0.32: his blinks are in the half-light face layer now; the breath is a whole-light rise and fall, about twice in
+    // three seconds; the stars twinkle outside him.) Over 2 s, his lights change on at most 4 frames: no flicker.
+    fun him(q: Int) = abs(q % r.W - p.rootX) < 22f && q / r.W in (p.rootY - 46f).toInt()..(p.rootY + 2f).toInt()
+    r.draw(); var a = r.out.copyOf(); var changed = 0; var lastAt = -99
+    repeat(120) { k -> r.step(1 / 60f, 0f, 1f); r.draw()
+      if (a.indices.any { him(it) && a[it] != r.out[it] }) { changed++; assertTrue("a change $k frames after the last one: a flicker", k - lastAt >= 20); lastAt = k }
+      a = r.out.copyOf() }
+    assertTrue("still (his lights changed on $changed frames of 120)", changed <= 4)
   }
 
   @Test fun theTurnIsEasedAndNothingSnaps() {
