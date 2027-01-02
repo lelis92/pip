@@ -41,13 +41,16 @@ object Colours {
    * lit cream note with umber words. Mint marks what is chosen, orange draws the lines, cards are amber blocks.
    * Every pair of words and ground is at least 6.2 to 1 (NewLookTest).
    */
+  /** The new look's colours since 0.30: the den's own (DenPal, Aphrodite's beta2 theme). The app is the handheld in
+   *  the picture: the main screen the black night it floats in, sheets its dark-teal casing, a question a cream note,
+   *  cards lamp-lit amber, and what is chosen glows lemon like its one pill button. Words at least 7.8 to 1. */
   object Room {
-    private fun c(i: Int) = Color(0xFF000000 or PxPalette.RGB[i].toLong())
-    val NIGHT = c(PxPalette.NIGHT); val CREAM = c(PxPalette.CREAM); val AMBER = c(PxPalette.AMBER); val UMBER = c(PxPalette.UMBER)
-    val MINT = c(PxPalette.MINT); val ORANGE = c(PxPalette.ORANGE); val DARK_TEAL = c(PxPalette.DARK_TEAL)
-    val NORMAL = Skin(CREAM, NIGHT, MINT, NIGHT, ORANGE, AMBER, UMBER, true)
-    val SHEET = Skin(AMBER, UMBER, MINT, NIGHT, ORANGE, AMBER, UMBER, true)
-    val QUESTION = Skin(UMBER, CREAM, DARK_TEAL, CREAM, UMBER, UMBER, CREAM, true)
+    private fun c(i: Int) = Color(0xFF000000 or DenPal.RGB[i].toLong())
+    val NIGHT = c(DenPal.BLACK); val CREAM = c(DenPal.CREAM); val AMBER = c(DenPal.AMBER); val YELLOW = c(DenPal.YELLOW)
+    val LEMON = c(DenPal.LEMON); val DARK_TEAL = c(DenPal.DARK_TEAL); val TEAL = c(DenPal.TEAL)
+    val NORMAL = Skin(CREAM, NIGHT, LEMON, NIGHT, AMBER, AMBER, NIGHT, true)
+    val SHEET = Skin(CREAM, DARK_TEAL, LEMON, NIGHT, AMBER, AMBER, NIGHT, true)
+    val QUESTION = Skin(DARK_TEAL, CREAM, NIGHT, CREAM, DARK_TEAL, DARK_TEAL, CREAM, true)
     fun of(place: Place) = when (place) { Place.NORMAL -> NORMAL; Place.ASKING, Place.SHEET -> SHEET; Place.QUESTION -> QUESTION }
   }
   /** The colours of a place. [app]: in the app itself, where the new look (beta) brings its own; outside it (the

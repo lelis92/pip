@@ -37,7 +37,8 @@ class MainActivity : ComponentActivity() {
     setContent { App(talk = { hold -> if (has(Manifest.permission.RECORD_AUDIO)) Voice.begin(this, hold) else mic.launch(Manifest.permission.RECORD_AUDIO) }, photo = { if (Minds.isOwn) Eyes.choosing = true else pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, view = ::view); PermissionHelp()
       Eyes.Chooser(camera = ::camera, photos = { pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, files = { open.launch(arrayOf("application/pdf", "text/plain", "text/markdown", "text/csv")) }) } }
   override fun onNewIntent(i: Intent) { super.onNewIntent(i); handle(i) }
-  private fun handle(i: Intent) { i.getStringExtra("show")?.let(Brain::look); i.getStringExtra("play")?.let(Play::open); when (i.action) {
+  private fun handle(i: Intent) { if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) i.getStringExtra("den")?.let { DenPanel.pending = it }
+    i.getStringExtra("show")?.let(Brain::look); i.getStringExtra("play")?.let(Play::open); when (i.action) {
     Intent.ACTION_ASSIST, Intent.ACTION_VOICE_COMMAND -> summoned = true
     Intent.ACTION_VIEW -> i.dataString?.let { if (!Invite.open(it) && !Brain.invite(it)) Brain.pairing = Pairing.Failed("That isn't a Pip link. Ask your agent for a new one.") }
     Intent.ACTION_SEND -> { val u = i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java); if (u != null) { Tips.used("share"); swallow(u) } else i.getStringExtra(Intent.EXTRA_TEXT)?.let { val note = runCatching { Known.shared(it, i.getStringExtra(Intent.EXTRA_SUBJECT) ?: i.getStringExtra(Intent.EXTRA_TITLE)) }.getOrNull(); Brain.eat(Held(it.take(60), null, null, if (note != null) "$it\n$note" else it)) } } } }

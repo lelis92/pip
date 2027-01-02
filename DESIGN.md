@@ -77,8 +77,9 @@ Every screen must:
 - be read by TalkBack in a sensible order: title, line, control. Options say "selected". The info button says "More about ...". A mark says "Needs you";
 - fit a small phone (360 dp wide);
 - respect reduced motion (`Brain.calm`): no movement that carries meaning only by moving;
-- work in the new look (beta) too: it brings its own colours (`Colours.Room`: night, umber and cream places, mint for
-  what is chosen, orange lines, amber cards), stepped corners and Doto page titles. Take every colour from the Skin
+- work in the new look (beta) too: since 0.30 it is his den (`Den*.kt`, NEWLOOK.md), and it brings the den's own
+  colours (`Colours.Room`: black night behind everything, dark-teal sheets, cream questions, lemon for what is chosen,
+  amber lines and cards), stepped corners and Doto page titles. Take every colour from the Skin
   (`ink`, `paper`, `accent`, `line`, `card`) and every corner from `Calm.EDGE`, never a fixed colour or shape, and it
   follows by itself.
 

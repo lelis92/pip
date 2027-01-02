@@ -181,7 +181,7 @@ class PxFace(val scale: Float = SCALE, val rows: Int = ROWS_MIN) {
  * rolls along a slope, and lands with a squash and a bump ([hits]). LightFace reads [angle], [squash] and [speed]
  * (LightFace.room), so his face reacts the way it does on the background.
  */
-class PxBody(val left: Float, val right: Float, val top: Float, val bottom: Float, val scale: Float, seed: Int = 11) {
+class PxBody(val left: Float, val right: Float, val top: Float, val bottom: Float, val scale: Float, seed: Int = 11) : Tumble {
   companion object {
     /** Lights a second squared for one g: he crosses the tallest room in about half a second. */
     const val G = 340f
@@ -192,17 +192,17 @@ class PxBody(val left: Float, val right: Float, val top: Float, val bottom: Floa
   var x = 0f; private set; var y = 0f; private set
   var vx = 0f; private set; var vy = 0f; private set
   /** His turn: 0 upright, pi upside down, positive toward his left wall (Fall.kt's sense). */
-  var angle = 0f; private set
+  override var angle = 0f; private set
   private var turn = 0f; private var goal = 0f; private var alarmed = false; private var rest = 0f
-  var squash = 0f; private set
+  override var squash = 0f; private set
   /** How fast he is moving, in face units a second (the same measure as Fall.speed). */
-  var speed = 0f; private set
+  override var speed = 0f; private set
   /** Impacts since they were last taken, each its speed in lights a second (PxPanel makes the bump and the knock). */
   val hits = ArrayList<Float>()
   /** Big turns started (the moment of alarm when the phone is turned over); PxPanel makes his wow. */
   var flips = 0; private set
   /** In the middle of a big turn: LightFace shows his alarmed face meanwhile, as in the old box. */
-  val turning get() = alarmed
+  override val turning get() = alarmed
   private val rnd = Random(seed)
 
   /** How far all of him reaches from his middle toward the unit direction (dx, dy): his squashed round outline

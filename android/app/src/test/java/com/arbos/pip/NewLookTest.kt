@@ -78,8 +78,8 @@ class NewLookTest {
       assertTrue("$p cards ${contrast(s.onCard, s.card)}", contrast(s.onCard, s.card) >= 4.5)
       assertTrue("$p a card stands out ${contrast(s.card, s.paper)}", contrast(s.card, s.paper) >= 3.0)
       val inv = s.inverse(); assertTrue("$p card words", contrast(inv.ink, inv.paper) >= 4.5) }
-    // and they are the room's own colours, nothing else
-    val room = PxPalette.RGB.map { 0xFF000000.toInt() or it }.toSet()
+    // and they are the room's own colours, nothing else (the den's, since 0.30)
+    val room = DenPal.RGB.map { 0xFF000000.toInt() or it }.toSet()
     for (p in Colours.Place.values()) { val s = Colours.Room.of(p)
       for (c in listOf(s.ink, s.paper, s.accent, s.onAccent, s.line, s.card, s.onCard)) assertTrue("$p: ${Integer.toHexString(c.toArgb())}", c.toArgb() in room) }
   }

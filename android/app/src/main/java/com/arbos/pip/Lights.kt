@@ -28,7 +28,9 @@ private fun sat(v: Float) = v.coerceIn(0f, 1f)
 
 class LightInput { var touch: Offset? = null; var ripple = Offset.Zero; var rippleAt = -9f
   /** The new look only (PxPanel.aim): turns a finger on the box (-1..1 each way) into the same place on his round face. */
-  var aim: ((Offset) -> Offset)? = null }
+  var aim: ((Offset) -> Offset)? = null
+  /** The den only (DenPanel.tap): a tap (-1..1 each way) is 0 a poke on Pip, 1 taken by the room, 2 the pill (Talk). */
+  var denTap: ((Offset) -> Int)? = null }
 
 class LightFace {
   private val v = Pose().arr(); private val vel = FloatArray(v.size)
@@ -50,7 +52,7 @@ class LightFace {
   var body: Body? = null; private var bx = 0f; private var by = 0f
   var wallpaper: Fall? = null
   /** The new look only (PxFace.kt): his room has him fall under real gravity, so his turn and landings come from it. */
-  var room: PxBody? = null
+  var room: Tumble? = null
   private fun physics(t: Float, dt: Float) {
     wallpaper?.let {
       // The wallpaper has already integrated translation, turn and impacts.
@@ -354,15 +356,17 @@ class LightFace {
       val a = floor(x + .5f).toInt(); val b = floor(y + .5f).toInt(); if (a in 0..s && b in 0..s && (b == 0 || b == s || a == s - b)) o = max(o, sin(p * PI.toFloat())) }; return o }
 }
 
-/** [round]: the beta new look (NewLook.kt), the same face drawn round in his room; it can change at any time. */
-@Composable fun LightCanvas(m: Modifier, now: () -> Float, inp: LightInput, ink: () -> Color, preview: Boolean = false, party: Boolean = false, round: Boolean = false, roomRows: Int = PxFace.ROWS_MIN) {
+/** [round]: the beta new look (NewLook.kt): since 0.30 his den (DenView.kt), [roomRows] rows taller than the device if
+ *  the box is tall; it can change at any time. */
+@Composable fun LightCanvas(m: Modifier, now: () -> Float, inp: LightInput, ink: () -> Color, preview: Boolean = false, party: Boolean = false, round: Boolean = false, roomRows: Int = 0) {
   val face = remember { LightFace() }; face.party = party; val panel = remember { LightPanel() }
   val clock by rememberUpdatedState(now); val touch by rememberUpdatedState(inp); val isRound by rememberUpdatedState(round)
   // made only once the new look is first switched on, so the old look carries none of it
-  val pxBox = remember { lazy { PxPanel() } }
-  inp.aim = if (round) pxBox.value::aim else null
-  if (round) pxBox.value.rows(roomRows)
-  face.room = if (round) pxBox.value.face.body else null
+  val den = remember { lazy { DenPanel() } }; val frame = remember { PxFace.Frame() }
+  inp.aim = if (round) den.value::aim else null
+  inp.denTap = if (round) den.value::tap else null
+  if (round) den.value.grow(roomRows)
+  face.room = if (round) den.value.room.pip else null
   // he moves every frame, but is drawn again only when a light has visibly changed: a face at rest, or the slow air of
   // reduced motion, then costs the drawing thread nothing, and a key typed meanwhile is not kept waiting behind a frame
   var shown by remember { mutableIntStateOf(0) }
@@ -374,9 +378,9 @@ class LightFace {
       // his own life ticks with his face in the app; a scene playing (or his lights coming back up) counts as stirred
       if (party && !preview) Life.tick(touch.touch != null)
       val stirred = touch.touch != null || touch.rippleAt != ripple || Brain.mood != mood || Brain.typed != typed || Brain.words != words || Brain.scene !== scene || Looking.lights != null || ListMoment.frame != null || party && (Life.now != null || Life.dimming)
-      if (!stirred && Brain.calm && (if (isRound) pxBox.value.still else panel.drifting) && ns - at < 100_000_000L) return@withFrameNanos
+      if (!stirred && Brain.calm && (if (isRound) den.value.still else panel.drifting) && ns - at < 100_000_000L) return@withFrameNanos
       val gap = if (at == 0L) 0f else (ns - at) / 1e9f; at = ns; ripple = touch.rippleAt; mood = Brain.mood; typed = Brain.typed; words = Brain.words; scene = Brain.scene
       face.step(clock(), touch, preview, panel.out); panel.pace(gap)
-      if (isRound) { if (pxBox.value.step(face, clock(), touch, panel.out)) shown++ } else if (panel.moved()) shown++ } }
-  Canvas(m.graphicsLayer()) { shown; if (round) pxBox.value.draw(this) else panel.draw(this, ink()) }
+      if (isRound) { face.room = den.value.room.pip; if (den.value.step(face, clock(), touch, panel.out, frame)) shown++ } else if (panel.moved()) shown++ } }
+  Canvas(m.graphicsLayer()) { shown; if (round) den.value.draw(this) else panel.draw(this, ink()) }
 }

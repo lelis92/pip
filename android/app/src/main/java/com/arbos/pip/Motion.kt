@@ -9,6 +9,8 @@ import kotlin.math.*
 object Motion : SensorEventListener {
   var gx = 0f; var gy = 9.8f; var gz = 0f
   var rx = 0f; var ry = 0f; var speed = 0f
+  /** The phone's own push (its acceleration less gravity, high-passed), m/s2 in the phone's axes: the den's shake. */
+  var lx = 0f; var ly = 0f
   var shakes = 0; var faceDown = false
   private var bx = 0f; private var by = 0f; private var fresh = true; private var lastNs = 0L; private var px = 0f; private var py = 0f
   private var hasGravity = false; private var downSince = 0L
@@ -24,12 +26,12 @@ object Motion : SensorEventListener {
     g?.let { m.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
     m.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { m.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
   }
-  fun stop(who: String = "app") { users.remove(who); if (users.isNotEmpty()) return; sm?.unregisterListener(this); rx = 0f; ry = 0f; speed = 0f; faceDown = false; downSince = 0; resting = false; restSince = 0 }
+  fun stop(who: String = "app") { users.remove(who); if (users.isNotEmpty()) return; sm?.unregisterListener(this); rx = 0f; ry = 0f; lx = 0f; ly = 0f; speed = 0f; faceDown = false; downSince = 0; resting = false; restSince = 0 }
   override fun onAccuracyChanged(s: Sensor?, a: Int) {}
   override fun onSensorChanged(e: SensorEvent) {
     val x = e.values[0]; val y = e.values[1]; val z = e.values[2]
     if (e.sensor.type == Sensor.TYPE_GRAVITY) hold(x, y, z, e.timestamp)
-    else { if (!hasGravity) hold(gx + (x - gx) * .14f, gy + (y - gy) * .14f, gz + (z - gz) * .14f, e.timestamp); val dt = if (accNs == 0L) .02f else ((e.timestamp - accNs) / 1e9f).coerceIn(0f, .2f); accNs = e.timestamp; val k = 1 - exp(-dt / .35f); ax += (x - ax) * k; ay += (y - ay) * k; az += (z - az) * k; shake(x - ax, y - ay, z - az, e.timestamp / 1_000_000) }
+    else { if (!hasGravity) hold(gx + (x - gx) * .14f, gy + (y - gy) * .14f, gz + (z - gz) * .14f, e.timestamp); val dt = if (accNs == 0L) .02f else ((e.timestamp - accNs) / 1e9f).coerceIn(0f, .2f); accNs = e.timestamp; val k = 1 - exp(-dt / .35f); ax += (x - ax) * k; ay += (y - ay) * k; az += (z - az) * k; val q = if (Brain.calm) 0f else 1f; lx = (x - ax) * q; ly = (y - ay) * q; shake(x - ax, y - ay, z - az, e.timestamp / 1_000_000) }
   }
   private fun hold(x: Float, y: Float, z: Float, ns: Long) {
     val dt = if (lastNs == 0L) .02f else ((ns - lastNs) / 1e9f).coerceIn(0f, .2f); lastNs = ns
