@@ -25,16 +25,20 @@ interface Tumble { val angle: Float; val squash: Float; val turning: Boolean; va
 fun denGrow(aspect: Float) = ((aspect * DenFrame.W - DenFrame.H0).toInt()).coerceIn(0, 60)
 
 /** The colours, and only these: the reference's own six (k-means on the image, checked by eye), and Aphrodite's seven
- *  for the day (beta2/aphrodite-palette.md): deep teal, teal, sky teal, pale teal, peach, burnt orange, rust. */
+ *  for the day (beta2/aphrodite-palette.md): deep teal, teal, sky teal, pale teal, peach, burnt orange, rust; and her five
+ *  for 0.31's times of day (beta3/aphrodite-light-v2.md): honey and sunlight (day), dawn rose (dawn), coral and plum (dusk). */
 object DenPal {
   const val BLACK = 0; const val DARK_TEAL = 1; const val AMBER = 2; const val YELLOW = 3; const val LEMON = 4; const val CREAM = 5
   const val DEEP = 6; const val TEAL = 7; const val SKY = 8; const val SKY_HI = 9; const val PEACH = 10; const val ORANGE = 11; const val RUST = 12
+  const val HONEY = 13; const val SUNLIGHT = 14; const val ROSE = 15; const val CORAL = 16; const val PLUM = 17
   const val NIGHT_SKY = DEEP
   val RGB = intArrayOf(0x010F1C, 0x093F40, 0xFCA31B, 0xF8D13C, 0xFBF861, 0xFAFBDD,
-    0x04262E, 0x15676A, 0x3E9C98, 0xA9DCCB, 0xFDC58C, 0xE27618, 0x8C3E0E)
-  val NAMES = listOf("black", "dark teal", "amber", "yellow", "lemon", "cream", "deep teal", "teal", "sky teal", "pale teal", "peach", "burnt orange", "rust")
+    0x04262E, 0x15676A, 0x3E9C98, 0xA9DCCB, 0xFDC58C, 0xE27618, 0x8C3E0E,
+    0xFDB840, 0xFEE6A2, 0xD98E78, 0xF58766, 0x5B2F4E)
+  val NAMES = listOf("black", "dark teal", "amber", "yellow", "lemon", "cream", "deep teal", "teal", "sky teal", "pale teal", "peach", "burnt orange", "rust",
+    "honey", "sunlight", "dawn rose", "coral", "plum")
   /** Aphrodite's letters for them. */
-  const val KEYS = "kdaylcnmspeor"
+  const val KEYS = "kdaylcnmspeorhbwgu"
 }
 
 /**
@@ -44,7 +48,8 @@ object DenPal {
  * c cream.
  */
 object DenMat {
-  const val LIT = 16
+  /** Above every palette index (18 colours since 0.31). */
+  const val LIT = 32
   const val K = LIT; const val D = LIT + 1; const val A = LIT + 2; const val Y = LIT + 3; const val L = LIT + 4; const val C = LIT + 5
   /** A sprite letter as a material or a fixed colour: capitals E, Y... are lights that shine by themselves. */
   fun of(ch: Char): Int = when (ch) {
@@ -61,9 +66,11 @@ object DenMat {
  */
 object DenLight {
   private val TABLES = mapOf(
-    DenSky.Phase.DAWN to listOf("kndddc", "kmoayc", "kdaylc", "kmelcc"),
-    DenSky.Phase.DAY to listOf("kdoayc", "kdaylc", "kmaylc", "kmylcc"),
-    DenSky.Phase.DUSK to listOf("knrroc", "kdoayc", "kdaylc", "kdyllc"),
+    // 0.31 (beta3/aphrodite-light-v2.md): dawn a cool rose fill with teal shade, peach by the window, a gold sun line;
+    // day amber far off, honey near the window, a sunlight shaft; dusk rust corners, burnt orange, the lamp, a coral sun
+    DenSky.Phase.DAWN to listOf("knmmmc", "kmweyc", "kmeylc", "kmylcc"),
+    DenSky.Phase.DAY to listOf("kdoayc", "kmaylc", "kmhylc", "kmblcc"),
+    DenSky.Phase.DUSK to listOf("knrroc", "kdoayc", "kdaylc", "kdgylc"),
     DenSky.Phase.NIGHT to listOf("kndddc", "kdoayc", "kdaylc", "kdyllc"))
   private val LUT: Array<Array<IntArray>> = Array(4) { p -> val t = TABLES.getValue(DenSky.Phase.entries[p]); Array(4) { l -> IntArray(6) { m -> DenPal.KEYS.indexOf(t[l][m]) } } }
   fun colour(code: Int, level: Int, phase: DenSky.Phase = DenSky.Phase.NIGHT): Int =

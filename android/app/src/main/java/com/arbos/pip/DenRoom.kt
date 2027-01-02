@@ -215,7 +215,11 @@ class DenRoom(val grow: Int = 0, seed: Int = 3, val layout: DenLife.State = DenL
     world.gx = (lastGx - sx) * G; world.gy = (lastGy - sy) * G
     if (hypot(sx, sy) > .35f) { world.wakeAll(); shaken = max(shaken, hypot(sx, sy)) } else shaken *= exp(-dt * 3f)
     // carried things ride on his head
-    pip.carry?.let { c -> c.place(pip.headX + pip.upX * c.radius * .6f, pip.headY + pip.upY * c.radius * .6f, pip.angle) }
+    pip.carry?.let { c -> val (cx, cy) = pip.carryAt(c); c.place(cx, cy, pip.carryTurn) }
+    // the plant, patted: a leaf dips on each pat
+    if (pip.pats != patted) { if (pip.pats > patted) for (k in 2..6) leafV[k] += .4f; patted = pip.pats }
+    // a tap on the box: a small ring where it landed (the old box's ripple)
+    if (t - tapAt > .6f) tapAt = -9f
     tossing?.let { toss(it, dt) }
     sliding?.let { slide(it, dt) }
     // a tidy that lost its thread (a walk that could not arrive, a thing that moved): it picks up again
@@ -230,7 +234,21 @@ class DenRoom(val grow: Int = 0, seed: Int = 3, val layout: DenLife.State = DenL
     curtain += (curtainGoal - curtain) * min(1f, dt * (if (calm) 20f else 2.2f))
     life(dt)
   }
-  private var lastGx = 0f; private var lastGy = 1f
+  private var lastGx = 0f; private var lastGy = 1f; private var patted = 0
+
+  // ---- a finger (the app's touch reactions, DenView.kt)
+  private var tapAt = -9f; private var tapX = 0f; private var tapY = 0f
+  /** The app's touch of the moment for him: a Touch.kt reaction, "purr", "dizzy", "glad" or null, [age] seconds since
+   *  it began, where it landed on his face (Heart.kt's -1..1), and a count that rises with every touch. */
+  fun touch(kind: String?, age: Float, faceX: Float, faceY: Float, n: Int) = pip.touched(kind, age, faceX, faceY < -.55f, n)
+  /** A finger resting or dragging on the box at (x, y) in room lights, or null. */
+  fun finger(x: Float?, y: Float?) { pip.fingerX = x ?: Float.NaN; pip.fingerY = y ?: Float.NaN }
+  /** A tap landed at (x, y) in room lights: a small ring shows there. */
+  fun ripple(x: Float, y: Float) { tapAt = t; tapX = x; tapY = y }
+  /** He pats the plant, three times, with the hand nearest it (a leaf dips on each). */
+  private fun patPlant() { pip.reachX = pot.body.x + (if (pot.body.x > pip.body.x) -4f else 4f); pip.reachY = pot.body.minY - 14f; pip.pat() }
+  /** Hello: he waves, when he is free to. */
+  fun greet() { if (!caught && !tidying && !pip.busy && !sleeping && pip.carry == null) { pip.face(0); pip.wave() } }
   /** How hard the phone has lately been shaken (g). */
   var shaken = 0f; private set
   val upright get() = lastGy > .94f
@@ -292,10 +310,10 @@ class DenRoom(val grow: Int = 0, seed: Int = 3, val layout: DenLife.State = DenL
     val dark = sky.phase == DenSky.Phase.DUSK || sky.phase == DenSky.Phase.NIGHT
     if (!pip.busy && !tidying) {
       when {
-        dark && lampOn < .5f -> { doing = "Switching the lamp on"; pip.then { pip.yawn() }; pip.then { pip.goTo(clear(lampPivotX + 2f)) { pip.face(0); pip.jump(175f); pip.then { lampOn = 1f; sounds += 40f to .1f } } } }
-        !dark && curtain > .5f -> { doing = "Opening the curtain"; pip.then { pip.goTo(clear(winX1 - 6f)) { pip.face(2); pip.jump(170f); pip.then { curtainGoal = 0f } } } }
-        sky.phase == DenSky.Phase.DAY && lampOn > .5f -> { doing = "Switching the lamp off"; pip.then { pip.goTo(clear(lampPivotX + 2f)) { pip.face(0); pip.jump(175f); pip.then { lampOn = 0f; sounds += 40f to .1f } } } }
-        wilt > .05f -> { doing = "Watering the plant"; pip.then { pip.goTo(beside(pot, 10f)) { pip.face(if (pot.body.x > pip.body.x) 1 else -1); pip.set(DenPip.Act.PUSH); pip.then { wilt = 0f } } } }
+        dark && lampOn < .5f -> { doing = "Switching the lamp on"; pip.then { pip.yawn() }; pip.then { pip.goTo(clear(lampPivotX + 2f)) { pip.face(0); pip.jump(175f, reach = true); pip.then { lampOn = 1f; sounds += 40f to .1f } } } }
+        !dark && curtain > .5f -> { doing = "Opening the curtain"; pip.then { pip.goTo(clear(winX1 - 6f)) { pip.face(2); pip.jump(170f, reach = true); pip.then { curtainGoal = 0f } } } }
+        sky.phase == DenSky.Phase.DAY && lampOn > .5f -> { doing = "Switching the lamp off"; pip.then { pip.goTo(clear(lampPivotX + 2f)) { pip.face(0); pip.jump(175f, reach = true); pip.then { lampOn = 0f; sounds += 40f to .1f } } } }
+        wilt > .05f -> { doing = "Watering the plant"; pip.then { pip.goTo(beside(pot, 10f)) { pip.face(if (pot.body.x > pip.body.x) 1 else -1); patPlant(); pip.then { wilt = 0f; pip.reachX = Float.NaN } } } }
       }
     }
     // now and then, a wander: a few steps, a look out of the window, a sit
@@ -318,8 +336,9 @@ class DenRoom(val grow: Int = 0, seed: Int = 3, val layout: DenLife.State = DenL
     pip.clear(); pip.face(0)
     pip.moodFace = Pose(lid = .3f, slope = -.35f, mw = 2.2f, curve = -1.2f, brow = 1f, bL = -1f, bR = -1f); pip.moodAmount = 1f
     pip.then { pip.stomp(); shrug() }
-    pip.then { pip.set(DenPip.Act.LOOK); pip.face(1) }
-    pip.then { pip.moodFace = null; next() }
+    // arms crossed, a look away, a wag of the hand; then he gets on with it
+    pip.then { pip.crossed = true; pip.set(DenPip.Act.LOOK); pip.face(1) }
+    pip.then { pip.crossed = false; pip.moodFace = null; next() }
   }
   /** Something out of its place, the furniture first (what the rest stands on), then the floor's and the sill's things,
    *  the books and the stones; or null when the room is tidy. */
@@ -382,7 +401,9 @@ class DenRoom(val grow: Int = 0, seed: Int = 3, val layout: DenLife.State = DenL
     val x0 = pip.headX; val y0 = pip.headY
     val u = tt.u.coerceIn(0f, 1f); val x = x0 + (tt.x - x0) * u; val y = y0 + (tt.y - y0) * u - sin(u * PI.toFloat()) * 10f
     tt.s.body.place(x, y, tt.a * u)
-    if (tt.u >= 1f) { val b = tt.s.body; b.place(tt.x, tt.y, tt.a); b.held = false; b.asleep = true; sounds += 35f to .2f; tossing = null; tt.done() }
+    // his hand goes with it to its place and lets go there
+    pip.reachX = x; pip.reachY = y + tt.s.body.radius * .5f
+    if (tt.u >= 1f) { val b = tt.s.body; b.place(tt.x, tt.y, tt.a); b.held = false; b.asleep = true; sounds += 35f to .2f; tossing = null; pip.reachX = Float.NaN; tt.done() }
   }
 
   /** Opening the app and catching him at it: he is carrying [id] in to [slot] when you look; he freezes, looks at you,
@@ -425,10 +446,10 @@ class DenRoom(val grow: Int = 0, seed: Int = 3, val layout: DenLife.State = DenL
     when {
       th != null && th.kind == "stone" -> { visit(th.body.x + (if (th.body.x > pip.body.x) -12f else 12f)) { pip.face(if (th.body.x > pip.body.x) 1 else -1); if (!th.away) { pip.jump(120f) } else { th.body.wake(); th.body.vx += (th.body.x - pip.body.x).sign * 30f } } }
       th != null && (th.kind == "book" || th.kind == "shelf") -> { val side = if (shelf.body.x > midX) 1 else -1; visit(beside(shelf)) { pip.face(side); pip.set(DenPip.Act.PUSH); shelf.body.wake(); shelf.body.vx += 6f * side } }
-      th != null && th.kind == "pot" -> { val side = if (pot.body.x > midX) 1 else -1; visit(beside(pot)) { pip.face(side); pip.set(DenPip.Act.PUSH); for (k in leafV.indices) leafV[k] += (rnd.nextFloat() - .5f) * 3f } }
+      th != null && th.kind == "pot" -> { val side = if (pot.body.x > midX) 1 else -1; visit(beside(pot)) { pip.face(side); patPlant(); pip.then { pip.reachX = Float.NaN } } }
       th != null -> visit(th.body.x + (if (th.body.x > pip.body.x) -14f else 14f)) { pip.face(if (th.body.x > pip.body.x) 1 else -1); th.body.wake(); th.body.vx += (th.body.x - pip.body.x).sign * 25f; th.body.vy -= 40f }
-      hypot(x - lampX, y - lampY) < 14f -> visit(clear(lampPivotX + 2f)) { pip.face(0); pip.jump(175f); pip.then { lampOn = if (lampOn > .5f) 0f else 1f; lampV += .8f } }
-      x > winX1 - 6 && y < winY1 + 20 -> visit(clear(winX1 - 6f)) { pip.face(2); pip.jump(170f); pip.then { curtainGoal = if (curtainGoal > .5f) 0f else 1f } }
+      hypot(x - lampX, y - lampY) < 14f -> visit(clear(lampPivotX + 2f)) { pip.face(0); pip.jump(175f, reach = true); pip.then { lampOn = if (lampOn > .5f) 0f else 1f; lampV += .8f } }
+      x > winX1 - 6 && y < winY1 + 20 -> visit(clear(winX1 - 6f)) { pip.face(2); pip.jump(170f, reach = true); pip.then { curtainGoal = if (curtainGoal > .5f) 0f else 1f } }
       x in winX0.toFloat()..winX1.toFloat() && y in winY0.toFloat()..winY1.toFloat() -> visit(clear((winX0 + winX1) / 2f)) { pip.face(2); pip.set(DenPip.Act.LOOK); pip.then { pip.face(0) } }
       else -> return Tap.NONE }
     return Tap.THING }
@@ -445,8 +466,7 @@ class DenRoom(val grow: Int = 0, seed: Int = 3, val layout: DenLife.State = DenL
     fun mix(v: Int) { h = (h xor v.toLong()) * 1099511628211L }
     fun f(v: Float, k: Float) = mix((v * k).roundToInt())
     for (th in things) { f(th.body.x, 2f); f(th.body.y, 2f); f(th.body.a, 40f) }
-    f(pip.body.x, 2f); f(pip.body.y, 2f); f(pip.angle, 40f); f(pip.view, 20f); f(pip.squash, 20f); f(pip.rise, 2f); f(pip.legs, 2f); f(pip.sitting, 8f); f(pip.lean, 30f)
-    for (v in pip.foot) f(v, 2f); f(pip.earL, 6f); f(pip.earR, 6f); f(pip.blink, 4f); for (v in pip.face) f(v, 6f); mix(pip.act.ordinal); mix(if (pip.asleep) (t * 3).toInt() else 0)
+    val pk = pip.key(); mix((pk xor (pk ushr 32)).toInt()); mix(if (tapAt >= 0f) ((t - tapAt) * 20).toInt() else -1)
     f(lampA, 80f); f(lampOn, 2f); f(lampDim, 4f); f(curtain, 30f); f(curtainA, 20f); f(windowA, 60f); f(pictureA, 40f); f(picture, 2f)
     for (v in leafA) f(v, 20f); f(growth, 30f); f(wilt, 20f)
     mix(sky.phase.ordinal); mix(sky.next.ordinal); f(sky.mix, 16f); f(sky.sun, 20f); f(sky.moon, 30f)
@@ -481,8 +501,10 @@ class DenRoom(val grow: Int = 0, seed: Int = 3, val layout: DenLife.State = DenL
     // things, back to front: the furniture, the books and stones, Pip, what he carries
     for (th in things) if (th.kind == "shelf" || th.kind == "pot") th.draw(this, th)
     for (th in things) if (th.kind != "shelf" && th.kind != "pot" && th.body !== pip.carry) th.draw(this, th)
-    val lit = lampOn > .5f || sky.phase == DenSky.Phase.DAY
-    val lx = if (sky.phase == DenSky.Phase.DAY) (glassX0 + glassX1) / 2f else lampX; val ly = if (sky.phase == DenSky.Phase.DAY) glassY0 + 10f else lampY + 6f
+    // his rim: from the lamp when it lights the room (night, dusk), otherwise from the window whenever there is daylight
+    val byLamp = lampOn > .5f && (sky.phase == DenSky.Phase.NIGHT || sky.phase == DenSky.Phase.DUSK)
+    val lit = byLamp || sky.phase != DenSky.Phase.NIGHT
+    val lx = if (byLamp) lampX else (glassX0 + glassX1) / 2f; val ly = if (byLamp) lampY + 6f else glassY0 + 10f
     pip.draw(p, lx, ly, lit)
     pip.carry?.let { c -> (c.tag as? Thing)?.let { it.draw(this, it) } }
     extras(p)
@@ -535,9 +557,11 @@ class DenRoom(val grow: Int = 0, seed: Int = 3, val layout: DenLife.State = DenL
   /** Each phase's sky from the top of the pane down: where each band ends (a share of the pane) and its colour. */
   private val BANDS = mapOf(
     DenSky.Phase.NIGHT to (floatArrayOf(.7f, 1.01f) to intArrayOf(DenPal.BLACK, DenPal.DEEP)),
-    DenSky.Phase.DAWN to (floatArrayOf(.3f, .55f, .8f, 1.01f) to intArrayOf(DenPal.DEEP, DenPal.TEAL, DenPal.PEACH, DenPal.YELLOW)),
+    // 0.31: dawn cool to warm (teal, sky teal, pale teal, peach, yellow at the horizon); dusk deep teal through plum and
+    // coral to orange and amber at the horizon
+    DenSky.Phase.DAWN to (floatArrayOf(.2f, .42f, .62f, .84f, 1.01f) to intArrayOf(DenPal.TEAL, DenPal.SKY, DenPal.SKY_HI, DenPal.PEACH, DenPal.YELLOW)),
     DenSky.Phase.DAY to (floatArrayOf(.45f, .8f, 1.01f) to intArrayOf(DenPal.SKY, DenPal.SKY_HI, DenPal.CREAM)),
-    DenSky.Phase.DUSK to (floatArrayOf(.3f, .55f, .8f, 1.01f) to intArrayOf(DenPal.DEEP, DenPal.RUST, DenPal.ORANGE, DenPal.AMBER)))
+    DenSky.Phase.DUSK to (floatArrayOf(.2f, .42f, .64f, .84f, 1.01f) to intArrayOf(DenPal.DEEP, DenPal.PLUM, DenPal.CORAL, DenPal.ORANGE, DenPal.AMBER)))
   private fun bands(ph: DenSky.Phase, y: Float, b: Float): Int { val (ends, cols) = BANDS.getValue(ph)
     for (k in ends.indices) if (y < ends[k]) { val prev = if (k == 0) 0f else ends[k - 1]; val edge = (y - prev) / (ends[k] - prev)
       return if (k > 0 && edge < .25f && b > edge * 4) cols[k - 1] else cols[k] }
@@ -672,6 +696,9 @@ class DenRoom(val grow: Int = 0, seed: Int = 3, val layout: DenLife.State = DenL
       fun on(a: Int, b: Int) = b in g.indices && a in 0 until gw && g[b][a] == '1'
       for (b in -1..gh) for (a in -1..gw) { if (DenBayer.at(x0 + a, y0 + b) >= glyphOn) continue
         if (on(a, b)) p.put(x0 + a, y0 + b, DenPal.CREAM, LAYER_THING) else if (on(a - 1, b) || on(a + 1, b) || on(a, b - 1) || on(a, b + 1)) p.put(x0 + a, y0 + b, DenPal.BLACK, LAYER_THING) } }
+    // where a tap landed: four small sparks moving out from it for a moment
+    if (tapAt >= 0f) { val u = ((t - tapAt) / .6f).coerceIn(0f, 1f); val r = (2f + u * 5f).roundToInt(); val x = tapX.roundToInt(); val y = tapY.roundToInt()
+      if (u < .85f) for ((a, b) in listOf(r to 0, -r to 0, 0 to r, 0 to -r)) p.put(x + a, y + b, if (u < .5f) DenPal.CREAM else DenPal.LEMON, LAYER_THING) }
     val row = (floorY + 2).toInt(); val e = frame.roomInset(row)
     if (thinking && e >= 0) for (i in e until W - e) { val q = (i - e - t * 20f).mod((W - 2 * e).toFloat()); if (1 - q / 12f > DenBayer.at(i, row)) p.put(i, row, DenPal.CREAM, LAYER_THING) }
     if (charge > .01f && e >= 0) for (i in e until W - e) if (i - e < charge * (W - 2 * e)) { p.put(i, row, DenPal.LEMON, LAYER_THING); p.put(i, row + 1, DenPal.LEMON, LAYER_THING) }
@@ -698,12 +725,25 @@ class DenRoom(val grow: Int = 0, seed: Int = 3, val layout: DenLife.State = DenL
       val dx = fx - bx; val dy = fy - by; val along = dx * ax + dy * ay; val across = abs(dx * ay - dy * ax)
       // inside 39 to 42 degrees of the shade's axis (tan 1.03 to 1.10, the dithered edge)
       val cone = along > 3f && across < along * (1.03f + .07f * b) || cloth && j > winY0 + 6
-      val sunPatch = open && j >= winY1 + 2 && (fx + (j - winY1) * .35f) in (winX0 + 4f)..(winX1 - 2f)
+      // 0.31 (beta3/aphrodite-light-v2.md): the sun comes in through the two panes and falls on the wall below the window
+      // and the floor as their shape, slanted by the sun's height (slope: lights sideways a row down; + goes left), the
+      // mullion's shadow down its middle, every edge dithered about [soft] lights wide
+      val dj = j - winY1
+      fun inside(u: Float, lo: Float, hi: Float, w: Float) = u > lo + w * (b - .5f) && u < hi - w * (b - .5f)
+      fun shaft(slope: Float, soft: Float): Boolean { if (!open || dj < 2) return false; val u = fx + dj * slope
+        return inside(u, glassX0 + .5f, glassX1 - .5f, soft) && !inside(u, 78.5f, 80.5f, soft * .6f) }
+      val fromWin = hypot(fx - wx, (fy - glassY1) * .85f)
       return when (ph) {
         DenSky.Phase.NIGHT -> when { on && cone -> if (dim) 1 else 2; !on && open && j > winY1 && abs(fx - (wx - (j - winY1) * .3f)) < 12f + 2f * b -> 1; else -> 0 }
-        DenSky.Phase.DAWN -> when { sunPatch -> 3; open && abs(fx - wx) < 26f + 2f * b && j > glassY0 -> 2; else -> 1 }
-        DenSky.Phase.DAY -> if (sunPatch) 3 else 2
-        DenSky.Phase.DUSK -> when { on && hypot(dx, dy / .8f) < 46f + 3f * b -> if (dim) 1 else 2; sunPatch -> 2; on -> 0; else -> 1 }
+        // dawn: a low sun from the left pane throws a long gold slant to the right; peach round the window; the rest of
+        // the room a cool rose, going to teal in the far corners; the lamp, if he has not switched it off yet, a peach cone
+        DenSky.Phase.DAWN -> when { shaft(-.95f, 4f) && dj < 52 -> 3; open && fromWin < 34f + 8f * b -> 2; on && cone -> 2; fromWin > 66f + 10f * b -> 0; else -> 1 }
+        // day: a high sun from the right pane, the shaft falling steeply down-left onto the wall and the floor; honey
+        // round the window, the reference's amber further off
+        DenSky.Phase.DAY -> when { shaft(.42f, 4f) -> 3; fromWin < 58f + 10f * b -> 2; else -> 1 }
+        // dusk: the lamp's cone as at night, a long low coral slant from the setting sun across to the left, burnt
+        // orange elsewhere and rust above the lamp and in the far corners
+        DenSky.Phase.DUSK -> when { shaft(1.25f, 5f) && dj < 46 -> 3; on && cone -> if (dim) 1 else 2; fromWin > 74f + 8f * b -> 0; else -> 1 }
       } }
     // the light's own shape changes only when the lamp swings, switches or the day turns: worked out then, kept meanwhile
     val key = "${now.phase}${now.next}${(now.mix * 16).toInt()}$on$dim$open${(lampA * 100).roundToInt()}"
