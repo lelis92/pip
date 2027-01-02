@@ -199,7 +199,7 @@ private val CHOICES = listOf(
 
 /** Something came while we play: said quietly, and it waits for them. */
 @Composable private fun Notice(s: Skin) { val q = Brain.ask != null; val n = Play.news; if (!q && !n) return
-  Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).border(2.dp, s.ink, RoundedCornerShape(8.dp)).padding(start = 14.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
+  Row(Modifier.fillMaxWidth().padding(bottom = 10.dp).border(2.dp, s.line, Calm.EDGE).padding(start = 14.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
     BasicText(if (q) "There's a question for you, whenever you're ready." else "Something came for you. It'll keep.", Modifier.weight(1f).padding(vertical = 8.dp), s.t(17, 700, lh = 1.25f))
     BasicText(if (q) "Answer" else "See it", Modifier.clickable(role = Role.Button) { Play.leave() }.heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 14.dp), s.t(17, 800)) } }
 
@@ -229,11 +229,11 @@ private fun mini(k: String, i: Int, j: Int, t: Float): Float = when (k) {
 
 /** A small choice, filled when it is the one picked. */
 @Composable fun Chip(label: String, on: Boolean, s: Skin, m: Modifier = Modifier, f: () -> Unit) { val b = buzz()
-  Box(m.clip(RoundedCornerShape(8.dp)).then(if (on) Modifier.background(s.ink) else Modifier.border(2.dp, s.ink, RoundedCornerShape(8.dp))).semantics { selected = on }.clickable(role = Role.Button) { b(Hap.CONTEXT_CLICK); f() }.heightIn(min = 48.dp).padding(horizontal = 14.dp), Alignment.Center) {
-    BasicText(label, style = s.t(16, 700, if (on) s.paper else s.ink, 1.2f)) } }
+  Box(m.clip(Calm.EDGE).then(if (on) Modifier.background(s.accent) else Modifier.border(2.dp, s.line, Calm.EDGE)).semantics { selected = on }.clickable(role = Role.Button) { b(Hap.CONTEXT_CLICK); f() }.heightIn(min = 48.dp).padding(horizontal = 14.dp), Alignment.Center) {
+    BasicText(label, style = s.t(16, 700, if (on) s.onAccent else s.ink, 1.2f)) } }
 /** Held down for as long as it should last; a screen reader gets a plain tap that does a short while of it. */
 @Composable fun Press(label: String, s: Skin, m: Modifier = Modifier, held: (Boolean) -> Unit, once: () -> Unit) { val b = buzz(); var on by remember { mutableStateOf(false) }
-  Box(m.clip(RoundedCornerShape(8.dp)).then(if (on) Modifier.background(s.ink) else Modifier.border(2.dp, s.ink, RoundedCornerShape(8.dp)))
+  Box(m.clip(Calm.EDGE).then(if (on) Modifier.background(s.accent) else Modifier.border(2.dp, s.line, Calm.EDGE))
     .semantics(true) { role = Role.Button; contentDescription = label; onClick("$label for a little while") { once(); true } }
     .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume(); on = true; b(Hap.CLOCK_TICK); held(true); waitForUpOrCancellation(); on = false; held(false) } }
-    .heightIn(min = 54.dp).padding(horizontal = 16.dp), Alignment.Center) { BasicText(if (on) "$label…" else label, style = s.t(18, 700, if (on) s.paper else s.ink, 1.2f)) } }
+    .heightIn(min = 54.dp).padding(horizontal = 16.dp), Alignment.Center) { BasicText(if (on) "$label…" else label, style = s.t(18, 700, if (on) s.onAccent else s.ink, 1.2f)) } }

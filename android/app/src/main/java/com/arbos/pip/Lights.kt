@@ -49,11 +49,22 @@ class LightFace {
   /** Who moves him from outside: the wallpaper's roaming, or in the app his rare moments at the edge of the box. */
   var body: Body? = null; private var bx = 0f; private var by = 0f
   var wallpaper: Fall? = null
+  /** The new look only (PxFace.kt): his room has him fall under real gravity, so his turn and landings come from it. */
+  var room: PxBody? = null
   private fun physics(t: Float, dt: Float) {
     wallpaper?.let {
       // The wallpaper has already integrated translation, turn and impacts.
       lvl = it.angle
       squash = it.squash
+      return
+    }
+    room?.let {
+      // so has the room; only his own rare walks to the edge of the box still come through the slide
+      // his alarmed face through a big turn, and the old box's flip sound once he is round the right way
+      lvl = it.angle; squash = it.squash
+      if (it.turning) { if (overAt < 0) overAt = t } else if (overAt >= 0) { overAt = -1f; Sound.play(R.raw.sig_flip); Motion.knock() }
+      panic += ((if (overAt >= 0) 1f else 0f) - panic) * (1 - exp(-dt * 12))
+      (body ?: Behind.app.takeIf { hold == null }).let { b -> bx = b?.dx ?: 0f; by = b?.dy ?: 0f }; sx = bx; sy = by
       return
     }
     sx -= bx; sy -= by
@@ -76,11 +87,11 @@ class LightFace {
     (body ?: Behind.app.takeIf { hold == null }).let { bx = it?.dx ?: 0f; by = it?.dy ?: 0f }; sx += bx; sy += by
   }
   private fun feel(g: FloatArray, t: Float) {
-    wallpaper?.let { fall ->
+    (wallpaper?.speed ?: room?.speed)?.let { speed ->
       // A wordless intake of breath in flight. Impacts use the existing squash below;
       // shaking keeps the existing dizzy pose and never makes a wallpaper sound.
       if (Brain.mood == Mood.IDLE || Brain.mood == Mood.SLEEP) {
-        val alarm = ((fall.speed - 12f) / 35f).coerceIn(0f, 1f)
+        val alarm = ((speed - 12f) / 35f).coerceIn(0f, 1f)
         g[2] += .9f * alarm; g[3] += .9f * alarm; g[8] += (2f - g[8]) * alarm
         g[10] += 1.4f * alarm; g[13] = max(g[13], alarm); g[14] += alarm; g[15] += alarm
       }
@@ -344,12 +355,14 @@ class LightFace {
 }
 
 /** [round]: the beta new look (NewLook.kt), the same face drawn round in his room; it can change at any time. */
-@Composable fun LightCanvas(m: Modifier, now: () -> Float, inp: LightInput, ink: () -> Color, preview: Boolean = false, party: Boolean = false, round: Boolean = false) {
+@Composable fun LightCanvas(m: Modifier, now: () -> Float, inp: LightInput, ink: () -> Color, preview: Boolean = false, party: Boolean = false, round: Boolean = false, roomRows: Int = PxFace.ROWS_MIN) {
   val face = remember { LightFace() }; face.party = party; val panel = remember { LightPanel() }
   val clock by rememberUpdatedState(now); val touch by rememberUpdatedState(inp); val isRound by rememberUpdatedState(round)
   // made only once the new look is first switched on, so the old look carries none of it
   val pxBox = remember { lazy { PxPanel() } }
   inp.aim = if (round) pxBox.value::aim else null
+  if (round) pxBox.value.rows(roomRows)
+  face.room = if (round) pxBox.value.face.body else null
   // he moves every frame, but is drawn again only when a light has visibly changed: a face at rest, or the slow air of
   // reduced motion, then costs the drawing thread nothing, and a key typed meanwhile is not kept waiting behind a frame
   var shown by remember { mutableIntStateOf(0) }

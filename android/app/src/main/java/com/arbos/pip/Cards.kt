@@ -57,6 +57,8 @@ class CardData(val raw: JSONObject) {
   companion object { private val examples by lazy { runCatching { JSONArray(Store.app.assets.open("gallery.json").bufferedReader().readText()).let { a -> List(a.length()) { CardData(a.getJSONObject(it)) } } }.getOrDefault(emptyList()) }; fun gallery() = examples }
 }
 
+/** A card's filled block: round in the old look, stepped in the new one. */
+private val cardEdge: Shape get() = if (NewLook.on) Calm.STEP else RoundedCornerShape(9.dp)
 private fun Skin.big(size: Int) = TextStyle(color = ink, fontFamily = Doto, fontWeight = FontWeight(900), fontSize = size.sp, lineHeight = (size * 1.0f).sp)
 @Composable private fun clockS(): State<Float> = produceState(0f) { val t0 = withFrameNanos { it }; while (true) { withFrameNanos { value = (it - t0) / 1e9f }; if (Brain.calm) delay(120) } }
 private fun num(v: Double) = if (v == floor(v)) "%,d".format(v.toLong()) else "%.1f".format(v)
@@ -78,8 +80,8 @@ private class TicketShape(val bite: Float) : Shape { override fun createOutline(
 private object Torn : Shape { override fun createOutline(size: Size, d: LayoutDirection, density: Density): Outline { val n = max(6, (size.width / with(density) { 14.dp.toPx() }).toInt()); val u = size.width / n; val h = u * .6f
   return Outline.Generic(Path().apply { moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width, size.height - h); for (i in n - 1 downTo 0) { lineTo((i + .5f) * u, size.height); lineTo(i * u, size.height - h) }; close() }) } }
 
-@Composable private fun Ticket(c: CardData, s: Skin) { val t by clockS(); val inv = Skin(s.paper, s.ink); val foot = c.rows.isNotEmpty() || c.total.isNotEmpty(); var tear by remember { mutableFloatStateOf(-999f) }
-  Column(Modifier.fillMaxWidth().clip(if (foot) TicketShape(tear) else RoundedCornerShape(9.dp)).background(s.ink).padding(20.dp, 16.dp)) {
+@Composable private fun Ticket(c: CardData, s: Skin) { val t by clockS(); val inv = s.inverse(); val foot = c.rows.isNotEmpty() || c.total.isNotEmpty(); var tear by remember { mutableFloatStateOf(-999f) }
+  Column(Modifier.fillMaxWidth().clip(if (foot) TicketShape(tear) else cardEdge).background(s.card).padding(20.dp, 16.dp)) {
     val size = min(fit(c.start, 40, 260), fit(c.end, 40, 260))
     BasicText(c.start, style = inv.t(size, 800, lh = 1.05f)); if (c.startNote.isNotEmpty()) BasicText(c.startNote, style = inv.t(15, 700))
     Canvas(Modifier.fillMaxWidth().padding(vertical = 10.dp).height(12.dp)) { val u = 9.dp.toPx(); val n = (this.size.width / u).toInt(); val head = (t * 7f) % (n + 6)
@@ -87,17 +89,17 @@ private object Torn : Shape { override fun createOutline(size: Size, d: LayoutDi
     BasicText(c.end, style = inv.t(size, 800, lh = 1.05f)); if (c.endNote.isNotEmpty()) BasicText(c.endNote, style = inv.t(15, 700))
     if (foot) { Spacer(Modifier.height(14.dp)); Box(Modifier.onPlaced { tear = it.positionInParent().y }) { Rule(inv, true) }; Spacer(Modifier.height(12.dp)); if (c.rows.isNotEmpty()) Rows(c.rows, inv); if (c.total.isNotEmpty()) BasicText(c.total, Modifier.padding(top = 4.dp), inv.big(fit(c.total, 36, 420))) } } }
 
-@Composable private fun Receipt(c: CardData, s: Skin) { val inv = Skin(s.paper, s.ink); val k = remember(c.raw.toString()) { Animatable(if (Brain.calm) 1f else 0f) }; LaunchedEffect(c.raw.toString()) { k.animateTo(1f, tween(900, 250, LinearEasing)) }
-  Column(Modifier.fillMaxWidth().drawWithContent { clipRect(bottom = size.height * k.value) { this@drawWithContent.drawContent() } }.clip(Torn).background(s.ink).padding(20.dp, 18.dp, 20.dp, 28.dp)) { Rows(c.rows, inv); if (c.total.isNotEmpty()) { Spacer(Modifier.height(12.dp)); Rule(inv, true); BasicText(c.total, Modifier.padding(top = 12.dp), inv.big(fit(c.total, 40, 440))) } } }
+@Composable private fun Receipt(c: CardData, s: Skin) { val inv = s.inverse(); val k = remember(c.raw.toString()) { Animatable(if (Brain.calm) 1f else 0f) }; LaunchedEffect(c.raw.toString()) { k.animateTo(1f, tween(900, 250, LinearEasing)) }
+  Column(Modifier.fillMaxWidth().drawWithContent { clipRect(bottom = size.height * k.value) { this@drawWithContent.drawContent() } }.clip(Torn).background(s.card).padding(20.dp, 18.dp, 20.dp, 28.dp)) { Rows(c.rows, inv); if (c.total.isNotEmpty()) { Spacer(Modifier.height(12.dp)); Rule(inv, true); BasicText(c.total, Modifier.padding(top = 12.dp), inv.big(fit(c.total, 40, 440))) } } }
 
-@Composable private fun Letter(c: CardData, s: Skin, seen: () -> Unit) { val inv = Skin(s.paper, s.ink); val view = LocalCardView.current
-  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(s.ink).padding(20.dp, 16.dp)) { BasicText(rich(c.body), style = inv.t(18, 500, lh = 1.45f))
+@Composable private fun Letter(c: CardData, s: Skin, seen: () -> Unit) { val inv = s.inverse(); val view = LocalCardView.current
+  Column(Modifier.fillMaxWidth().clip(cardEdge).background(s.card).padding(20.dp, 16.dp)) { BasicText(rich(c.body), style = inv.t(18, 500, lh = 1.45f))
     Box(Modifier.fillMaxWidth().height(2.dp).onGloballyPositioned { val r = it.boundsInWindow(); if (view == null || (r.bottom <= view.bottom + 2f && r.top >= view.top - 2f)) seen() }) } }
 
 fun moment(t: String): ZonedDateTime? { Regex("""^\+(\d+):(\d+)$""").find(t)?.let { return ZonedDateTime.now().plusHours(it.groupValues[1].toLong()).plusMinutes(it.groupValues[2].toLong()) }
   return runCatching { OffsetDateTime.parse(t).atZoneSameInstant(ZoneId.systemDefault()) }.recoverCatching { LocalDateTime.parse(t).atZone(ZoneId.systemDefault()) }.recoverCatching { LocalDate.parse(t).atStartOfDay(ZoneId.systemDefault()) }.getOrNull() }
-@Composable private fun Day(c: CardData, s: Skin) { val d = remember(c) { moment(c.date) }; val inv = Skin(s.paper, s.ink); if (d == null) { if (c.date.isNotEmpty()) BasicText(c.date, style = s.t(28, 800)); return }
-  Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(14.dp)) { Column(Modifier.clip(RoundedCornerShape(9.dp)).background(s.ink).padding(18.dp, 10.dp), horizontalAlignment = Alignment.CenterHorizontally) { BasicText(d.format(DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH)), style = inv.t(16, 800)); BasicText(d.dayOfMonth.toString(), style = inv.big(76)) }
+@Composable private fun Day(c: CardData, s: Skin) { val d = remember(c) { moment(c.date) }; val inv = s.inverse(); if (d == null) { if (c.date.isNotEmpty()) BasicText(c.date, style = s.t(28, 800)); return }
+  Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), Arrangement.spacedBy(14.dp)) { Column(Modifier.clip(cardEdge).background(s.card).padding(18.dp, 10.dp), horizontalAlignment = Alignment.CenterHorizontally) { BasicText(d.format(DateTimeFormatter.ofPattern("MMMM", Locale.ENGLISH)), style = inv.t(16, 800)); BasicText(d.dayOfMonth.toString(), style = inv.big(76)) }
     Column(Modifier.fillMaxHeight(), Arrangement.Center) { BasicText(d.format(DateTimeFormatter.ofPattern("EEEE", Locale.ENGLISH)), style = s.t(26, 800, lh = 1.1f)); if (d.hour + d.minute > 0) BasicText(d.format(DateTimeFormatter.ofPattern("HH:mm")), style = s.big(38))
       val n = Duration.between(LocalDate.now().atStartOfDay(ZoneId.systemDefault()), d).toDays(); BasicText(when { n < 0 -> "Already past"; n == 0L -> "Today"; n == 1L -> "Tomorrow"; else -> "In $n days" }, style = s.t(16)) } } }
 
@@ -134,10 +136,10 @@ fun moment(t: String): ZonedDateTime? { Regex("""^\+(\d+):(\d+)$""").find(t)?.le
   BasicText(if (q == 0L) "Now" else face, style = s.big(fit(face, 84, 540)), maxLines = 1); BasicText(end.format(DateTimeFormatter.ofPattern("EEEE d MMMM, HH:mm", Locale.ENGLISH)), style = s.t(17, 700))
   Canvas(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(44.dp)) { val u = 11.dp.toPx(); val nx = (size.width / u).toInt(); val ny = (size.height / u).toInt(); val all = nx * ny; val on = (all * (left.toFloat() / (t1 - t0).toFloat()).coerceIn(0f, 1f)); for (i in 0 until all) { val r = u * if (i < on.toInt()) .8f else if (i == on.toInt()) .25f + .55f * ((left % 1000) / 1000f) else .2f; val x = (i / ny) * u + (u - r) / 2; val y = (i % ny) * u + (u - r) / 2; drawRect(s.ink, Offset(x, y), Size(r, r)) } } }
 
-@Composable private fun Sheet(c: CardData, s: Skin) { if (c.rows.isEmpty()) return; val inv = Skin(s.paper, s.ink); val fold = 26.dp
-  Column(Modifier.fillMaxWidth().clip(CutCornerShape(topEnd = fold)).background(s.ink).padding(20.dp, 20.dp)) { Rows(c.rows, inv) } }
-@Composable private fun Face(c: CardData, s: Skin) { if (c.rows.isEmpty()) return; val inv = Skin(s.paper, s.ink)
-  Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(s.ink).padding(20.dp, 18.dp)) { Rows(c.rows, inv) } }
+@Composable private fun Sheet(c: CardData, s: Skin) { if (c.rows.isEmpty()) return; val inv = s.inverse(); val fold = 26.dp
+  Column(Modifier.fillMaxWidth().clip(CutCornerShape(topEnd = fold)).background(s.card).padding(20.dp, 20.dp)) { Rows(c.rows, inv) } }
+@Composable private fun Face(c: CardData, s: Skin) { if (c.rows.isEmpty()) return; val inv = s.inverse()
+  Column(Modifier.fillMaxWidth().clip(cardEdge).background(s.card).padding(20.dp, 18.dp)) { Rows(c.rows, inv) } }
 
 private val TICK = setOf("todo", "shopping", "packing", "chores", "routine", "pet", "plant", "groceries", "workout")
 private val TIMEFIRST = Regex("""^(\d{1,2}[:.]\d{2})\s+(.+)$""")
@@ -166,7 +168,7 @@ fun holdWords(label: String): String { val first = label.trim().substringBefore(
     if (c.body.isNotEmpty() && c.layout != "letter") { BasicText(rich(c.body), style = s.t(22, 700, lh = 1.22f)); Spacer(Modifier.height(14.dp)) }
     when (c.layout) { "ticket" -> Ticket(c, s); "receipt" -> Receipt(c, s); "letter" -> Letter(c, s) { readEnd = true }; "date" -> Day(c, s); "track" -> Track(c, s); "number" -> Number(c, s); "dial" -> Dial(c, s, v) { v = it }; "timer" -> Timer(c, s, m.at); "file" -> Sheet(c, s); "person" -> Face(c, s); "exact" -> ExactCard(c, s); "watch" -> WatchArt.CardView(c, s); "morning" -> c.raw.optJSONObject("morning")?.let { WatchArt.Morning(it, s) }
       "list" -> Items(m, c, s, ticks, open)
-      "choose" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { c.items.forEach { x -> Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).border(2.dp, s.ink, RoundedCornerShape(9.dp)).clickable(open, role = Role.Button) { answer(Act(x.label, "main")) }.heightIn(min = 60.dp).padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { BasicText(x.label, style = s.t(20, 800, lh = 1.15f)); if (x.detail.isNotEmpty()) BasicText(x.detail, style = s.t(15)) }; if (x.note.isNotEmpty()) BasicText(x.note, Modifier.padding(start = 10.dp), s.big(24)) } } } }
+      "choose" -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { c.items.forEach { x -> Row(Modifier.fillMaxWidth().clip(Calm.corner(9.dp)).border(2.dp, s.line, Calm.corner(9.dp)).clickable(open, role = Role.Button) { answer(Act(x.label, "main")) }.heightIn(min = 60.dp).padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { BasicText(x.label, style = s.t(20, 800, lh = 1.15f)); if (x.detail.isNotEmpty()) BasicText(x.detail, style = s.t(15)) }; if (x.note.isNotEmpty()) BasicText(x.note, Modifier.padding(start = 10.dp), s.big(24)) } } } }
     if (c.rows.isNotEmpty() && c.layout !in listOf("ticket", "receipt", "file", "person", "exact")) { Spacer(Modifier.height(14.dp)); Rows(c.rows, s) }
     if (Brain.demo == null) ReminderTruth(m, c, s)
     if (m.done == "Passed") BasicText("This one has passed. Nobody answered it, and nothing happened.", Modifier.padding(top = 14.dp), s.t(18, 700))
@@ -181,13 +183,13 @@ fun holdWords(label: String): String { val first = label.trim().substringBefore(
 /** Pinning is about where a card lives, never an answer to its question. */
 @Composable private fun PinCard(m: Msg, s: Skin) {
   var showing by remember(m.id) { mutableStateOf(false) }; var locked by remember(m.id) { mutableStateOf(Keep.onLock(m)) }
-  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { Row(Modifier.heightIn(min = 48.dp).widthIn(min = 72.dp).clip(RoundedCornerShape(24.dp)).border(1.5.dp, s.ink.copy(alpha = .7f), RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClickLabel = "Pin this card") { showing = true }.padding(horizontal = 16.dp), Arrangement.Center, Alignment.CenterVertically) {
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { Row(Modifier.heightIn(min = 48.dp).widthIn(min = 72.dp).clip(Calm.corner(24.dp)).then(if (s.px) Modifier.border(Calm.BORDER, s.line, Calm.EDGE) else Modifier.border(1.5.dp, s.ink.copy(alpha = .7f), RoundedCornerShape(24.dp))).clickable(role = Role.Button, onClickLabel = "Pin this card") { showing = true }.padding(horizontal = 16.dp), Arrangement.Center, Alignment.CenterVertically) {
     Canvas(Modifier.padding(end = 8.dp).size(12.dp)) { val u = size.width / 3; drawRect(s.ink, Offset(u, 0f), Size(u, u * 2)); drawRect(s.ink, Offset(0f, u * 2), Size(u * 3, u * .8f)); drawRect(s.ink, Offset(u, u * 2.6f), Size(u, u * .4f)) }
     BasicText("Pin", style = s.t(16, 700)) } }
   if (showing) androidx.compose.ui.window.Dialog({ showing = false }) {
     val paper = Colours.skin(Colours.Place.SHEET)
-    Column(Modifier.fillMaxWidth().background(paper.paper, RoundedCornerShape(10.dp)).border(1.dp, paper.ink, RoundedCornerShape(10.dp)).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-      BasicText("Pin this card", Modifier.semantics { heading() }, paper.t(30, 800))
+    Column(Modifier.fillMaxWidth().background(paper.paper, Calm.corner(10.dp)).then(if (paper.px) Modifier.border(Calm.BORDER, paper.line, Calm.EDGE) else Modifier.border(1.dp, paper.ink, RoundedCornerShape(10.dp))).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+      BasicText("Pin this card", Modifier.semantics { heading() }, if (paper.px) paper.dots(30) else paper.t(30, 800))
       if (Keep.canHome) { Btn("Home screen", paper, Modifier.fillMaxWidth()) { Tips.used("keep"); Keep.home(m) }; BasicText("A small card beside your apps. It stays there until you take it away.", style = paper.t(17)) }
       Btn(if (locked) "Remove from lock screen" else "Lock screen", paper, Modifier.fillMaxWidth()) { Tips.used("keep"); if (locked) Keep.unlock(m.id) else Keep.lock(m); locked = !locked }
       BasicText("A quiet card on your lock screen. Anyone who picks up your phone can read it.", style = paper.t(17))
@@ -199,5 +201,5 @@ fun holdWords(label: String): String { val first = label.trim().substringBefore(
 @Composable fun Picture(c: CardData, ink: Color, m: Modifier) = Canvas(m) { val u = size.width / 24; for (y in 0..23) for (x in 0..23) if (c.lit(x, y)) drawRect(ink, Offset(x * u, y * u), Size(u * .9f, u * .9f)) }
 @Composable fun Gallery(s: Skin, back: () -> Unit) { val b = buzz(); val all = remember { CardData.gallery() }; Column(Modifier.fillMaxSize()) {
   BasicText("${all.size} cards", Modifier.semantics { heading() }, s.t(32, 700, lh = 1.1f)); BasicText(if (Minds.isOwn) "Examples. These aren't real tasks." else "Examples. Your agent fills them in, and can draw new ones.", Modifier.padding(top = 4.dp, bottom = 10.dp), s.t(16))
-  LazyVerticalGrid(GridCells.Fixed(3), Modifier.weight(1f), Brain.shelf, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(all.size) { i -> val c = all[i]; Column(Modifier.clip(RoundedCornerShape(9.dp)).border(2.dp, s.ink, RoundedCornerShape(9.dp)).clickable(role = Role.Button) { b(Hap.CONTEXT_CLICK); Brain.tryOut(c) }.padding(4.dp, 14.dp, 4.dp, 10.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { Picture(c, s.ink, Modifier.size(54.dp)); BasicText(c.kind.replace('-', ' ').replaceFirstChar { it.uppercase() }, Modifier.padding(top = 8.dp), s.t(14, 700, lh = 1.15f).copy(textAlign = TextAlign.Center), maxLines = 2) } } }
+  LazyVerticalGrid(GridCells.Fixed(3), Modifier.weight(1f), Brain.shelf, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { items(all.size) { i -> val c = all[i]; Column(Modifier.clip(Calm.corner(9.dp)).border(2.dp, s.line, Calm.corner(9.dp)).clickable(role = Role.Button) { b(Hap.CONTEXT_CLICK); Brain.tryOut(c) }.padding(4.dp, 14.dp, 4.dp, 10.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { Picture(c, s.ink, Modifier.size(54.dp)); BasicText(c.kind.replace('-', ' ').replaceFirstChar { it.uppercase() }, Modifier.padding(top = 8.dp), s.t(14, 700, lh = 1.15f).copy(textAlign = TextAlign.Center), maxLines = 2) } } }
   Spacer(Modifier.height(10.dp)); Btn("Done", s, Modifier.fillMaxWidth(), fill = true, onClick = back) } }

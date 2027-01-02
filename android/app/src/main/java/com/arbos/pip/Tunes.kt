@@ -320,9 +320,9 @@ private val PLAY = listOf("1100000", "1111000", "1111110", "1111111", "1111110",
 @Composable fun NowPlaying(s: Skin, m: Modifier = Modifier) { val p = Tunes.now ?: return; val a = LocalContext.current as? android.app.Activity
   val clock = remember { mutableFloatStateOf(0f) }; LaunchedEffect(Unit) { while (true) { withFrameNanos { clock.floatValue = it / 1e9f }; Party.pace() } }
   val pos by produceState(p.at(), p) { while (true) { value = p.at(); delay(500) } }
-  val edge = RoundedCornerShape(8.dp); val who = listOf(p.artist, p.app).filter { it.isNotEmpty() }.joinToString(" · ")
-  Row(m.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.ink, edge).padding(12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
-    Canvas(Modifier.size(124.dp).clip(RoundedCornerShape(9.dp)).background(if (Colours.black) s.paper else s.ink).clickable(role = Role.Button, onClickLabel = "Open ${p.app}") { a?.let(Tunes::openPlayer) }
+  val edge = Calm.EDGE; val who = listOf(p.artist, p.app).filter { it.isNotEmpty() }.joinToString(" · ")
+  Row(m.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.line, edge).padding(12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Canvas(Modifier.size(124.dp).clip(RoundedCornerShape(9.dp)).background(if (Colours.blackApp) s.paper else s.ink).clickable(role = Role.Button, onClickLabel = "Open ${p.app}") { a?.let(Tunes::openPlayer) }
       .semantics { contentDescription = "Cover of ${p.album.ifEmpty { p.title }}, drawn in lights" }) {
       val n = Tunes.N; val u = size.width / n; val now = Tunes.cover; val old = Tunes.before; val t = clock.floatValue; val calm = Brain.calm
       val k = if (calm) 1f else ((SystemClock.uptimeMillis() - Tunes.coverAt) / 1100f).coerceIn(0f, 1f); val moving = p.on && !calm
@@ -334,7 +334,7 @@ private val PLAY = listOf("1100000", "1111000", "1111110", "1111111", "1111110",
         var v = from + (target - from) * mix
         // a slow ripple, and now and then a glint passing across, as on a lit screen
         if (moving) v = v * (1f + .14f * sin(i * .55f + j * .38f - t * 2.4f)) + exp(-((i + j * .6f - sweep) / 2.2f).pow(2)) * (.12f + .25f * v)
-        val r = u * (.12f + .80f * v.coerceIn(0f, 1f)); drawRoundRect(if (Colours.black) s.ink else s.paper, Offset(i * u + (u - r) / 2, j * u + (u - r) / 2), Size(r, r), CornerRadius(r * .22f)) } }
+        val r = u * (.12f + .80f * v.coerceIn(0f, 1f)); drawRoundRect(if (Colours.blackApp) s.ink else s.paper, Offset(i * u + (u - r) / 2, j * u + (u - r) / 2), Size(r, r), CornerRadius(r * .22f)) } }
     Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) {
       BasicText(p.title, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, s.t(21, 800, lh = 1.12f), maxLines = 2, overflow = TextOverflow.Ellipsis)
       if (who.isNotEmpty()) BasicText(who, style = s.t(15, 700), maxLines = 1, overflow = TextOverflow.Ellipsis)

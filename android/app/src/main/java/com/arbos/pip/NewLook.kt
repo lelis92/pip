@@ -23,8 +23,13 @@ object NewLook {
   const val KEY = "newLook"
   const val TITLE = "New look (beta)"
   const val DEFAULT = false
+  /** The share of the screen's height his room may take on the main screen (it fills the width first): less on a
+   *  short screen and with big words, so his words below still show a few lines. */
+  fun share(tall: Float, fontScale: Float) = (if (tall >= 760f) .55f else .46f) - if (fontScale >= 1.6f) .1f else 0f
   /** The line under the setting: what the current choice means. */
-  fun line(on: Boolean) = if (on) "I'm round now, in my own little room." else "Try my new round look."
+  fun line(on: Boolean) = if (on) "I'm round now, and everything matches my room." else "Try my new round look."
+  /** Look and sound, in place of the colours while it is on: the chosen colour is kept for the old look. */
+  const val COLOUR = "My new look brings its own colours for now."
   /** Where the choice is kept. The app's preferences; the tests put their own here. */
   internal var read: () -> Boolean? = { Store.prefs.let { if (it.contains(KEY)) it.getBoolean(KEY, DEFAULT) else null } }
   internal var write: (Boolean) -> Unit = { Store.prefs.edit().putBoolean(KEY, it).apply() }
@@ -42,19 +47,31 @@ object NewLook {
  * old lights over the room's inside. One shader, one rectangle a layer (like LightPanel).
  */
 class PxPanel {
-  val face = PxFace()
+  /** The room, as tall as the box it fills ([rows], PxFace.rowsFor); a new height starts a fresh room. */
+  var face = PxFace(); private set
   private val frame = PxFace.Frame()
-  private val rgb = IntArray(PxFace.W * PxFace.H); private val lrgb = IntArray(COLS * ROWS)
-  private val pics = Array(3) { Bitmap.createBitmap(PxFace.W, PxFace.H, Bitmap.Config.ARGB_8888) }
+  private var rgb = IntArray(PxFace.W * face.H); private val lrgb = IntArray(COLS * ROWS)
+  private var pics = Array(3) { Bitmap.createBitmap(PxFace.W, face.H, Bitmap.Config.ARGB_8888) }
   private val lpics = Array(3) { Bitmap.createBitmap(COLS, ROWS, Bitmap.Config.ARGB_8888) }
   private var turn = 0; private var drawnVersion = -1
   private val shader = RuntimeShader(AGSL); private val lshader = RuntimeShader(AGSL)
   // the last layout, to put a finger into the room
   private var w = 0f; private var h = 0f; private var ox = 0f; private var oy = 0f; private var cell = 0f
+  private var flips = 0
+
+  /** Makes the room [r] lights tall (the picture's height); nothing happens if it already is. */
+  fun rows(r: Int) { val n = r.coerceIn(PxFace.ROWS_MIN, PxFace.ROWS_MAX)
+    // a row or two either way (the keyboard coming up, a bar appearing) keeps this room and where he is in it
+    if (n == face.H || kotlin.math.abs(n - face.H) < 4 && drawnVersion >= 0) return
+    face = PxFace(rows = n); rgb = IntArray(PxFace.W * n); pics = Array(3) { Bitmap.createBitmap(PxFace.W, n, Bitmap.Config.ARGB_8888) }; drawnVersion = -1; flips = 0 }
 
   /** Advances the picture from [lf] (already stepped). True when it changed. */
   fun step(lf: LightFace, t: Float, inp: LightInput, lights: FloatArray): Boolean {
     val f = frame; lf.look(f)
+    // his landings: the same bump and knock as when he hits the old box's wall (Lights.kt), and the same wow when the
+    // phone is turned right over
+    val b = face.body; for (hit in b.hits) { val sp = hit / PxFace.SCALE; if (sp > 60f) { val g = min(1f, .35f + sp / 180f); Sound.play(R.raw.sig_bump, g, 1.12f - g * .2f); Motion.knock(sp > 120f) } }; b.hits.clear()
+    if (b.flips != flips) { flips = b.flips; Sound.play(R.raw.sig_wow); Motion.knock() }
     val m = Brain.mood; f.sleeping = m == Mood.SLEEP; f.thinking = m == Mood.THINK; f.charge = if (m == Mood.ASK) Brain.charge else 0f; f.night = Brain.night
     f.calm = Brain.calm; f.gx = -Motion.gx / 9.8f; f.gy = Motion.gy / 9.8f; f.shake = Motion.speed.coerceIn(0f, 2f)
     // the tap's ring, from the old box's lights to this picture's
@@ -68,20 +85,20 @@ class PxPanel {
     val (x, y) = face.aim(((q.x + 1) / 2 * w - ox) / cell, ((q.y + 1) / 2 * h - oy) / cell); return Offset(x, y) }
 
   fun draw(d: DrawScope) = with(d) {
-    w = size.width; h = size.height
-    val fit = min(size.width / PxFace.W, size.height / PxFace.H); if (fit <= 0f) return@with
+    w = size.width; h = size.height; val fc = face; val fh = fc.H
+    val fit = min(size.width / PxFace.W, size.height / fh); if (fit <= 0f) return@with
     // whole pixels a light once they are big enough, so every light is the same size
     val s = if (fit >= 3f) floor(fit) else fit; cell = s
-    ox = floor((size.width - s * PxFace.W) / 2); oy = floor((size.height - s * PxFace.H) / 2)
-    val pal = PxPalette.RGB; val o = face.out
+    ox = floor((size.width - s * PxFace.W) / 2); oy = floor((size.height - s * fh) / 2)
+    val pal = PxPalette.RGB; val o = fc.out
     for (q in o.indices) rgb[q] = if (o[q] < 0) 0 else (0xFF shl 24) or pal[o[q]]
-    val l = face.lights; var any = false
+    val l = fc.lights; var any = false
     for (q in l.indices) { lrgb[q] = if (l[q] < 0) 0 else { any = true; (0xFF shl 24) or pal[l[q]] } }
     val k = turn; turn = (turn + 1) % pics.size
-    pics[k].setPixels(rgb, 0, PxFace.W, 0, 0, PxFace.W, PxFace.H)
-    layer(shader, pics[k], ox, oy, s, PxFace.W, PxFace.H, max(1f, floor(s / 8f)))
+    pics[k].setPixels(rgb, 0, PxFace.W, 0, 0, PxFace.W, fh)
+    layer(shader, pics[k], ox, oy, s, PxFace.W, fh, max(1f, floor(s / 8f)))
     if (any) { lpics[k].setPixels(lrgb, 0, COLS, 0, 0, COLS, ROWS); val ls = s * PxFace.LCELL
-      layer(lshader, lpics[k], ox + PxFace.LX * s, oy + PxFace.LY * s, ls, COLS, ROWS, max(1f, floor(ls / 8f))) }
+      layer(lshader, lpics[k], ox + fc.lx * s, oy + fc.ly * s, ls, COLS, ROWS, max(1f, floor(ls / 8f))) }
     drawnVersion = face.version
   }
 

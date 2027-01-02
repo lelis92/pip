@@ -35,23 +35,33 @@ import kotlin.math.*
 
 val Hanken = FontFamily(listOf(500, 700, 800).map { Font(R.font.hanken, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) })
 val Doto = FontFamily(Font(R.font.doto, FontWeight(900), variationSettings = FontVariation.Settings(FontVariation.weight(900))))
-val Ease = CubicBezierEasing(.3f, 0f, .1f, 1f); val K = Color(0xFF0D0D10); private val Edge = RoundedCornerShape(8.dp)
+val Ease = CubicBezierEasing(.3f, 0f, .1f, 1f); val K = Color(0xFF0D0D10); private val Edge get() = Calm.EDGE
 /** The colours his light can be. All are bright enough for near-black text. */
 val Hues = listOf("Yellow" to 0xFFFFD60A, "Orange" to 0xFFFF9A3D, "Pink" to 0xFFFF9EC4, "Green" to 0xFF7BE36B, "Ice" to 0xFF8FE3FF, "White" to 0xFFF2F2F0, "Black" to 0xFF0D0D10)
-class Skin(val ink: Color, val paper: Color) { fun t(size: Int, weight: Int = 500, color: Color = ink, lh: Float = 1.36f) = TextStyle(color = color, fontFamily = Hanken, fontWeight = FontWeight(weight), fontSize = size.sp, lineHeight = (size * lh).sp, letterSpacing = if (size > 24) (-.02).em else 0.em) }
+/**
+ * The two colours a place is drawn in, ink on paper. The new look (beta, NewLook.kt) adds a few more from the room's
+ * sixteen: [accent] for what is chosen, focused or needs someone, with [onAccent] on it; [line] for outlines and rules;
+ * [card] for cards' filled blocks, with [onCard] on them; and [px], its square-light type and corners. Each defaults to
+ * the old look's, so a Skin of two colours draws exactly as before.
+ */
+class Skin(val ink: Color, val paper: Color, val accent: Color = ink, val onAccent: Color = paper, val line: Color = ink,
+           val card: Color = ink, val onCard: Color = paper, val px: Boolean = false) {
+  /** The same place inverted, as a card's filled block draws its words. */
+  fun inverse() = if (px) Skin(onCard, card, onCard, card, onCard, onCard, card, true) else Skin(paper, ink)
+  fun t(size: Int, weight: Int = 500, color: Color = ink, lh: Float = 1.36f) = TextStyle(color = color, fontFamily = Hanken, fontWeight = FontWeight(weight), fontSize = size.sp, lineHeight = (size * lh).sp, letterSpacing = if (size > 24) (-.02).em else 0.em) }
 
 @Composable fun buzz(): (Int) -> Unit { val v = LocalView.current; return { if (it == Hap.CONTEXT_CLICK) Sound.tap(); if (Brain.haptics) v.performHapticFeedback(it) } }
 
 @Composable fun Btn(label: String, s: Skin, m: Modifier = Modifier, fill: Boolean = false, start: Boolean = false, onClick: () -> Unit) {
   val src = remember { MutableInteractionSource() }; val press by src.collectIsPressedAsState(); val foc by src.collectIsFocusedAsState(); val b = buzz(); val k by animateFloatAsState(if (press) .965f else 1f, tween(160))
-  Box(m.graphicsLayer { scaleX = k; scaleY = k }.then(if (foc) Modifier.border(3.dp, s.ink, RoundedCornerShape(12.dp)).padding(5.dp) else Modifier).clip(Edge).then(if (fill) Modifier.background(s.ink) else Modifier.border(2.dp, s.ink, Edge)).clickable(src, null, role = Role.Button) { b(Hap.CONTEXT_CLICK); onClick() }.heightIn(min = 54.dp).padding(horizontal = 18.dp, vertical = 12.dp), if (start) Alignment.CenterStart else Alignment.Center) {
+  Box(m.graphicsLayer { scaleX = k; scaleY = k }.then(if (foc) Modifier.border(3.dp, s.accent, if (s.px) Calm.STEP else RoundedCornerShape(12.dp)).padding(5.dp) else Modifier).clip(Edge).then(if (fill) Modifier.background(s.ink) else Modifier.border(2.dp, s.line, Edge)).clickable(src, null, role = Role.Button) { b(Hap.CONTEXT_CLICK); onClick() }.heightIn(min = 54.dp).padding(horizontal = 18.dp, vertical = 12.dp), if (start) Alignment.CenterStart else Alignment.Center) {
     BasicText(label, style = s.t(18, 700, if (fill) s.paper else s.ink, 1.2f).copy(textAlign = if (start) TextAlign.Start else TextAlign.Center)) } }
 
 /** Press and hold to fill; letting go early drains it. Screen readers get a plain confirm. */
 @Composable fun HoldBtn(label: String, s: Skin, m: Modifier, fill: Boolean = false, done: () -> Unit) {
   val c = remember { Animatable(0f) }; val sc = rememberCoroutineScope(); val b = buzz(); val cb by rememberUpdatedState(done)
   LaunchedEffect(Unit) { snapshotFlow { c.value }.collect { Brain.charge = if (Brain.ask != null) it else 0f } }
-  Box(m.clip(Edge).then(if (fill) Modifier.background(s.ink) else Modifier).border(2.dp, s.ink, Edge).semantics(true) { role = Role.Button; contentDescription = label; onClick("Confirm") { cb(); true } }
+  Box(m.clip(Edge).then(if (fill) Modifier.background(s.ink) else Modifier).border(2.dp, s.line, Edge).semantics(true) { role = Role.Button; contentDescription = label; onClick("Confirm") { cb(); true } }
     .pointerInput(Unit) { awaitEachGesture { awaitFirstDown().consume(); b(Hap.GESTURE_START)
       val j = sc.launch { var step = 0; c.animateTo(1f, tween(((1 - c.value) * 1300).toInt(), easing = LinearEasing)) { val n = (value * 8).toInt(); if (n > step) { step = n; b(Hap.CLOCK_TICK) } }; b(Hap.CONFIRM); cb() }
       waitForUpOrCancellation(); if (c.value < 1f) { j.cancel(); sc.launch { c.animateTo(0f, tween(450)) } } } }
@@ -76,9 +86,13 @@ internal val BACK = listOf("000010000", "000110000", "001100000", "011000000", "
 @Composable internal fun WayOut(rows: List<String>, label: String, s: Skin, m: Modifier = Modifier, f: () -> Unit) = Row(m.fillMaxWidth(), Arrangement.End) { Pixels(rows, label, s.ink, Modifier.offset(x = 14.dp)) { f() } }
 private val MIC = listOf("000111000", "000111000", "000111000", "010111010", "010111010", "011000110", "001111100", "000010000", "000111000")
 
-@Composable fun Field(v: String, set: (String) -> Unit, hint: String, s: Skin, m: Modifier = Modifier, focus: (Boolean) -> Unit = {}, send: () -> Unit) =
-  BasicTextField(v, set, m.onFocusChanged { focus(it.isFocused) }.heightIn(min = 54.dp).wrapContentHeight(), textStyle = s.t(18), maxLines = 5, cursorBrush = SolidColor(s.ink), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, capitalization = KeyboardCapitalization.Sentences), keyboardActions = KeyboardActions(onSend = { send() }),
-    decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { if (v.isEmpty()) BasicText(hint, style = s.t(18)); inner() } })
+@Composable fun Field(v: String, set: (String) -> Unit, hint: String, s: Skin, m: Modifier = Modifier, focus: (Boolean) -> Unit = {}, send: () -> Unit) { var on by remember { mutableStateOf(false) }
+  BasicTextField(v, set, m.onFocusChanged { on = it.isFocused; focus(it.isFocused) }.heightIn(min = 54.dp).wrapContentHeight(), textStyle = s.t(18), maxLines = 5, cursorBrush = SolidColor(s.accent), keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, capitalization = KeyboardCapitalization.Sentences), keyboardActions = KeyboardActions(onSend = { send() }),
+    decorationBox = { inner -> if (s.px) PxRule(v, hint, s, on, inner) else Box(contentAlignment = Alignment.CenterStart) { if (v.isEmpty()) BasicText(hint, style = s.t(18)); inner() } }) }
+/** The new look's writing line: the words on one 2 dp rule, mint while it is being written on. */
+@Composable private fun PxRule(v: String, hint: String, s: Skin, on: Boolean, inner: @Composable () -> Unit) {
+  Box(Modifier.fillMaxWidth().drawBehind { val w = 2.dp.toPx(); drawRect(if (on) s.accent else s.line, Offset(0f, size.height - w - 6.dp.toPx()), Size(size.width, w)) }.padding(bottom = 8.dp), contentAlignment = Alignment.CenterStart) {
+    if (v.isEmpty()) BasicText(hint, style = s.t(18)); inner() } }
 
 @Composable fun Composer(s: Skin, talk: (Boolean) -> Unit, photo: () -> Unit) {
   var v by rememberSaveable { mutableStateOf("") }; var f by remember { mutableStateOf(false) }; val fm = LocalFocusManager.current; val h = Brain.held; val fr = remember { FocusRequester() }
@@ -87,7 +101,7 @@ private val MIC = listOf("000111000", "000111000", "000111000", "010111010", "01
   val count = if (f) v.length else -1
   LaunchedEffect(count) { Brain.typing(count) }
   DisposableEffect(Unit) { onDispose { if (f) Brain.typing(-1) } }
-  Column { if (h != null && Minds.isOwn) HeldThing(h, s) { h.file?.delete(); Brain.held = null; Brain.rest() } else if (h != null) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.ink, Edge).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) { BasicText(h.name, Modifier.weight(1f), s.t(16, 700), maxLines = 1, overflow = TextOverflow.Ellipsis); BasicText("Spit it out", Modifier.clickable(role = Role.Button) { h.file?.delete(); Brain.held = null; Brain.rest() }.padding(14.dp), s.t(16, 700)) }
+  Column { if (h != null && Minds.isOwn) HeldThing(h, s) { h.file?.delete(); Brain.held = null; Brain.rest() } else if (h != null) Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.line, Edge).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) { BasicText(h.name, Modifier.weight(1f), s.t(16, 700), maxLines = 1, overflow = TextOverflow.Ellipsis); BasicText("Spit it out", Modifier.clickable(role = Role.Button) { h.file?.delete(); Brain.held = null; Brain.rest() }.padding(14.dp), s.t(16, 700)) }
     Row(verticalAlignment = Alignment.CenterVertically) { if (h == null && v.isEmpty()) Pixels(PLUS, if (Minds.isOwn) "Show me something" else "Add a photo", s.ink, Modifier.offset(x = (-14).dp), f = photo)
       Field(v, { v = it }, if (h != null) "What should I do with it?" else "Talk to Pip", s, Modifier.weight(1f).focusRequester(fr), { f = it }) { send() }
       // the same 52 dp place for both, so nothing moves when Send comes
@@ -143,7 +157,7 @@ const val VOICE = 38
     AnimatedContent(Brain.doing.ifEmpty { if (alone) "Let me see." else "" }, transitionSpec = { (fadeIn(tween(420, 140)) + slideInVertically(tween(520, 120, Ease)) { it / 4 }) togetherWith (fadeOut(tween(200)) + slideOutVertically(tween(320, easing = Ease)) { -it / 4 }) }) { if (it.isNotEmpty()) BasicText(it, Modifier.fillMaxWidth(), s.t(if (alone) VOICE else 24, 800, lh = 1.12f)) }
     Canvas(Modifier.size(150.dp, 16.dp)) { val n = 9; val u = size.width / n; for (i in 0 until n) { val d = kotlin.math.abs(((k * (n + 4) - 2) - i)); val r = u * (.24f + .66f * (1 - d / 2.4f).coerceIn(0f, 1f)); drawRoundRect(s.ink, Offset(i * u + (u - r) / 2, (size.height - r) / 2), Size(r, r), CornerRadius(r * .22f)) } } } }
 /** The half of him on the computer needs something before it can keep up. */
-@Composable private fun HalfLine(s: Skin) { val h = Brain.half; val old = Brain.oldHalf; Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.ink, Edge).padding(14.dp), Arrangement.spacedBy(10.dp)) {
+@Composable private fun HalfLine(s: Skin) { val h = Brain.half; val old = Brain.oldHalf; Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.line, Edge).padding(14.dp), Arrangement.spacedBy(10.dp)) {
   BasicText(if (old) "The half of me on your computer is behind. Shall I ask it to catch up? After this it does so by itself." else if (h?.how == "asks") "The half of me on your computer has an update that asks for something new. ${h.what}. Is that all right?" else "The other half of me has something new, and Hermes wants your yes on the computer first. Could you say yes to it there? I'll catch up after.", style = s.t(18, 700, lh = 1.28f))
   Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { if (old || h?.how == "asks") Btn(if (old) "Ask it" else "Yes, update", s, Modifier.weight(1f), fill = true) { if (old) shareComputer(Store.app, "Could you bring the Pip part on this computer up to date? In Hermes it is pip-companion. In Codex, follow Updating at https://github.com/lelis92/pip-codex. Keep my phone connected without making a new link, and tell me when it is done.", "your agent") else Brain.halfYes() }; Btn("Later", s) { Brain.halfLater() } } } }
 
@@ -155,7 +169,7 @@ const val VOICE = 38
   LaunchedEffect(working, Brain.doing, Brain.heard) { if (working || hearing) { delay(60); sc.animateScrollTo(sc.maxValue, tween(420, easing = Ease)) } }
   Column(Modifier.weight(1f).fillMaxWidth().padding(bottom = 10.dp).graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent { drawContent(); val h = 34.dp.toPx(); val k = (sc.value / h).coerceIn(0f, 1f); if (k > 0f) drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Black.copy(alpha = 1 - k), Color.Black), 0f, h), size = Size(size.width, h), blendMode = BlendMode.DstIn) }.verticalScroll(sc), Arrangement.Bottom) {
     if (hearing) BasicText(Brain.heard.ifEmpty { "I'm listening." }, style = s.t(VOICE, 800, lh = 1.12f))
-    else { if (mine != null) { if (mine.voice) Spoken(mine, s) else Attachment(mine, s, view); if (!mine.voice && mine.text.isNotEmpty()) BasicText(mine.text, Modifier.padding(bottom = 10.dp).border(2.dp, s.ink, Edge).padding(12.dp, 6.dp), s.t(16, 700), maxLines = 6, overflow = TextOverflow.Ellipsis) }
+    else { if (mine != null) { if (mine.voice) Spoken(mine, s) else Attachment(mine, s, view); if (!mine.voice && mine.text.isNotEmpty()) BasicText(mine.text, Modifier.padding(bottom = 10.dp).border(2.dp, s.line, Edge).padding(12.dp, 6.dp), s.t(16, 700), maxLines = 6, overflow = TextOverflow.Ellipsis) }
       val zc = z?.card; if (zc != null && mine == null) Tailored(z, zc, s)
       else if (z != null && (mine == null || live)) { // a picture he sent just before these words stays with them
         val before = Brain.log.getOrNull(Brain.log.indexOf(z) - 1); if (before != null && !before.mine && before.text.isEmpty() && before.mime?.startsWith("image/") == true && z.file == null) Attachment(before, s, view)
@@ -215,23 +229,27 @@ private enum class Panel { MEET, FOCUS, HELLO, CARD, PAST, NOW, SHELF, DEMO, PLA
   val demo = Brain.demo; LaunchedEffect(Brain.pairing) { if (Brain.pairing != null) { shelf = false; Brain.demo = null } }
   val asking = if (shelf) demo?.open == true else !past && Play.on == null && Brain.paired && Brain.pairing == null && !Meet.on && Brain.ask != null; val inv by animateFloatAsState(if (asking) 1f else 0f, tween(if (Brain.calm) 200 else 1050, easing = Ease)); val dark by remember { derivedStateOf { inv > .42f } }
   val hue by animateColorAsState(Colours.skin().paper, if (Brain.calm) tween(700) else snap()); val s = Colours.skin(if (dark) Colours.Place.ASKING else Colours.Place.NORMAL); val inp = remember { LightInput() }; val b = buzz()
-  val v = LocalView.current; LaunchedEffect(dark, open, Colours.shown) { androidx.core.view.WindowCompat.getInsetsController((v.context as android.app.Activity).window, v).run { isAppearanceLightStatusBars = !dark && !Colours.black; isAppearanceLightNavigationBars = !dark && !open && !Colours.black } }
+  val v = LocalView.current; LaunchedEffect(dark, open, Colours.shown, NewLook.on) { androidx.core.view.WindowCompat.getInsetsController((v.context as android.app.Activity).window, v).run { isAppearanceLightStatusBars = !dark && !Colours.black && !NewLook.on; isAppearanceLightNavigationBars = !dark && !open && !Colours.black && !NewLook.on } }
   val panel = if (shelf) (if (demo != null) Panel.DEMO else Panel.SHELF) else if (Brain.pairing != null || Welcome.active || Welcome.route.isNotEmpty() || !Brain.paired) Panel.HELLO else if (Meet.on) Panel.MEET else if (Play.on != null) Panel.PLAY else if (Brain.focus != null) Panel.FOCUS else if (past) Panel.PAST else if (Brain.ask != null) Panel.CARD else Panel.NOW
   // a new colour eats the old picture of the whole screen, one big pixel at a time, from the corner nearest the thumb
   val shot = rememberGraphicsLayer(); var old by remember { mutableStateOf<ImageBitmap?>(null) }; val gone = remember { Animatable(0f) }; var left by remember { mutableStateOf(true) }
   LaunchedEffect(Brain.picked) { val i = Brain.picked; if (i >= 0) { Brain.hue = i; Brain.picked = -1; Widget.refresh(); Screen.recolour() } }
-  var previousColour by remember { mutableIntStateOf(Colours.shown) }
-  LaunchedEffect(Colours.shown) {
-    val next = Colours.shown; if (next == previousColour) return@LaunchedEffect; previousColour = next
+  // (switching the new look on or off is a new colour too, so it comes in the same way)
+  val look = Colours.shown + if (NewLook.on) 100 else 0
+  var previousColour by remember { mutableIntStateOf(look) }
+  LaunchedEffect(look) {
+    val next = look; if (next == previousColour) return@LaunchedEffect; previousColour = next
     if (Brain.calm) { old = null; return@LaunchedEffect }
     val pic = runCatching { shot.toImageBitmap() }.getOrNull(); gone.snapTo(0f); left = next < Hues.size / 2; old = pic
     gone.animateTo(1f, tween(1500, easing = LinearEasing)); old = null
   }
   Box(Modifier.fillMaxSize().drawWithContent { shot.record { this@drawWithContent.drawContent() }; drawLayer(shot) }.drawBehind { drawRect(hue); if (inv > .995f) drawRect(Colours.skin(Colours.Place.ASKING).paper) else if (inv > 0f) { val u = 19.dp.toPx(); val o = Offset(size.width / 2, size.height * .2f)
       for (j in 0..(size.height / u).toInt()) for (i in 0..(size.width / u).toInt()) { val c = Offset((i + .5f) * u, (j + .5f) * u); val k = ((inv * 1.75f - (c - o).getDistance() / size.height) * 1.35f).coerceIn(0f, 1f); if (k > .01f) { val r = u * 1.04f * k; drawRect(Colours.skin(Colours.Place.ASKING).paper, Offset(c.x - r / 2, c.y - r / 2), Size(r, r)) } } } }) {
-    BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 22.dp).padding(bottom = 12.dp)) { val lh by animateDpAsState(min(maxWidth * ROWS / COLS, maxHeight * when (panel) { Panel.CARD, Panel.DEMO, Panel.FOCUS -> CardRoom.fraction(maxHeight, LocalDensity.current); Panel.SHELF -> .18f; Panel.PLAY -> Play.share(maxHeight); Panel.MEET, Panel.HELLO -> if (maxHeight < 600.dp) .2f else .40f; else -> if ((Brain.scene != null || Tunes.show || Hands.need != null) && panel == Panel.NOW) .30f else .42f }), tween(400, easing = Ease)); Column(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().padding(horizontal = 22.dp).padding(bottom = 12.dp)) { // the new look's room fills the width, less a small margin either side, and is as tall as the screen allows
+      val px = NewLook.on; val roomW = maxWidth + 28.dp; val share = NewLook.share(maxHeight.value, LocalDensity.current.fontScale); val roomRows = PxFace.rowsFor(maxHeight * share / roomW)
+      val lh by animateDpAsState(min(if (px) roomW * roomRows / PxFace.W else maxWidth * ROWS / COLS, maxHeight * when (panel) { Panel.CARD, Panel.DEMO, Panel.FOCUS -> CardRoom.fraction(maxHeight, LocalDensity.current); Panel.SHELF -> .18f; Panel.PLAY -> Play.share(maxHeight); Panel.MEET, Panel.HELLO -> if (maxHeight < 600.dp) .2f else .40f; else -> if ((Brain.scene != null || Tunes.show || Hands.need != null) && panel == Panel.NOW) (if (px) share * .76f else .30f) else if (px) share else .42f }), tween(400, easing = Ease)); Column(Modifier.fillMaxSize()) {
       Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically) { AnimatedContent(if (Welcome.active && Brain.pairing == null) "Nice to meet you" else if (panel == Panel.PLAY) Play.status else Brain.status, Modifier.weight(1f), transitionSpec = { fadeIn(tween(400, 120)) togetherWith fadeOut(tween(160)) }) { BasicText(it, style = s.t(16, 700), maxLines = 1, overflow = TextOverflow.Ellipsis) }; if (panel == Panel.NOW) PlayEntry(s); if (!Meet.on) Pixels(GEAR, "Settings", s.ink, Modifier.offset(x = 14.dp)) { first = null; open = true } }
-      if (panel == Panel.PLAY && Play.scene != null) PlayLights(Modifier.fillMaxWidth().height(lh), s) else LightCanvas(Modifier.fillMaxWidth().height(lh).semantics { contentDescription = "Pip's face. " + (Life.doing?.let { "$it. " } ?: "") + Brain.status; customActions = listOf(CustomAccessibilityAction("Talk") { talk(false); true }) }.pointerInput(Unit) { fun n(p: Offset) = Offset(p.x / size.width * 2 - 1, p.y / size.height * 2 - 1).let { inp.aim?.invoke(it) ?: it }.let { Offset(it.x.coerceIn(-1.4f, 1.4f), it.y.coerceIn(-1.4f, 1.4f)) }
+      if (panel == Panel.PLAY && Play.scene != null) PlayLights(Modifier.fillMaxWidth().height(lh), s) else LightCanvas(Modifier.then(if (px) Modifier.requiredWidth(roomW) else Modifier.fillMaxWidth()).height(lh).semantics { contentDescription = "Pip's face. " + (Life.doing?.let { "$it. " } ?: "") + Brain.status; customActions = listOf(CustomAccessibilityAction("Talk") { talk(false); true }) }.pointerInput(Unit) { fun n(p: Offset) = Offset(p.x / size.width * 2 - 1, p.y / size.height * 2 - 1).let { inp.aim?.invoke(it) ?: it }.let { Offset(it.x.coerceIn(-1.4f, 1.4f), it.y.coerceIn(-1.4f, 1.4f)) }
         // a tap pokes, a still hold listens, a drag leads his eyes, and rubbing back and forth makes him purr
         awaitEachGesture { val d = awaitFirstDown(); inp.ripple = Offset(d.position.x / size.width * COLS, d.position.y / size.height * ROWS); inp.rippleAt = now(); b(Hap.CLOCK_TICK); var moved = false; var hearing = false; var rubs = 0; var dir = 0f; var turn = d.position.x; var pos = d.position; val t0 = d.uptimeMillis; var t1 = t0
           while (true) { val left = 380 - (t1 - t0); val e = if (!moved && !hearing) withTimeoutOrNull(max(1L, left)) { awaitPointerEvent() } else awaitPointerEvent()
@@ -239,14 +257,14 @@ private enum class Panel { MEET, FOCUS, HELLO, CARD, PAST, NOW, SHELF, DEMO, PLA
             val c = e.changes[0]; t1 = c.uptimeMillis; pos = c.position; if (!c.pressed) break; if (hearing) continue
             if (!moved && (pos - d.position).getDistance() > viewConfiguration.touchSlop * 1.5f) moved = true
             if (moved) { inp.touch = n(pos); val dx = pos.x - turn; if (abs(dx) > size.width * .11f && sign(dx) != dir) { dir = sign(dx); rubs++; turn = pos.x; if (rubs >= 4) { Brain.purr(true); b(Hap.CLOCK_TICK) } } else if (sign(dx) == dir) turn = pos.x } }
-          inp.touch = null; if (hearing) Voice.end() else if (rubs >= 4) Brain.purr(false) else if (!moved) n(pos).let { Brain.poke(it.x, it.y) } } }, now, inp, { s.ink }, party = true, round = NewLook.on)
+          inp.touch = null; if (hearing) Voice.end() else if (rubs >= 4) Brain.purr(false) else if (!moved) n(pos).let { Brain.poke(it.x, it.y) } } }, now, inp, { s.ink }, party = true, round = NewLook.on, roomRows = roomRows)
       AnimatedContent(panel to (if (panel == Panel.PLAY) Play.on else if (shelf) demo?.id else if (panel == Panel.FOCUS) Brain.focus else Brain.ask?.id.takeIf { panel == Panel.CARD }), Modifier.fillMaxWidth().weight(1f), transitionSpec = { (fadeIn(tween(500, 300)) + slideInVertically(tween(650, 280, Ease)) { it / 9 }) togetherWith fadeOut(tween(200)) }) { (p, id) -> when (p) {
         Panel.MEET -> MeetPanel(s, talk); Panel.PLAY -> PlayPanel(s)
         Panel.FOCUS -> CardScroll(s) { Brain.log.firstOrNull { it.id == id }?.let { m -> if (m.open) QuestionPaper(s) { paper -> Card(m, paper) } else Card(m, s) } }
         Panel.HELLO -> WelcomePanel(s, talk); Panel.CARD -> CardScroll(s) { QuestionPaper(s) { paper -> Brain.log.firstOrNull { it.id == id }?.let { Card(it, paper) } } }
         Panel.SHELF -> Gallery(s) { shelf = false }; Panel.DEMO -> { val d = remember { Brain.demo }; CardScroll(s) { if (d != null) { if (asking) QuestionPaper(s) { paper -> Card(d, paper) } else Card(d, s) } } }
         Panel.PAST -> Past(s, view) { past = false; Brain.chatAt = null }; Panel.NOW -> Column { TrialLine(s) { first = Page.COMPUTER; open = true }; Box(Modifier.weight(1f)) { Now(s, talk, photo, view, go) { past = true } } } } } } }
-    AnimatedVisibility(open, enter = fadeIn(tween(350)), exit = fadeOut(tween(300))) { Box(Modifier.fillMaxSize().background(Color(0x99000000)).pointerInput(Unit) { detectTapGestures { open = false } }) }
+    AnimatedVisibility(open, enter = fadeIn(tween(350)), exit = fadeOut(tween(300))) { Box(Modifier.fillMaxSize().background(Calm.scrim).pointerInput(Unit) { detectTapGestures { open = false } }) }
     AnimatedVisibility(open, Modifier.align(Alignment.BottomCenter), enter = slideInVertically(tween(600, easing = Ease)) { it }, exit = slideOutVertically(tween(420, easing = Ease)) { it }) { Prefs(hue, first, { open = false; shelf = true }) { open = false } }
     var fresh by remember { mutableStateOf(Store.prefs.getBoolean("fresh", false)) }; if (fresh && Brain.paired && !Meet.on && !Welcome.active) News(hue) { fresh = false; Store.prefs.edit().remove("fresh").apply(); Brain.nudge(); Life.opening() }
     old?.let { pic -> val rest = remember { Path() }; Canvas(Modifier.fillMaxSize()) { rest.rewind(); val u = 26.dp.toPx(); val far = hypot(size.width, size.height); val p = gone.value * 1.42f
@@ -258,7 +276,7 @@ private enum class Panel { MEET, FOCUS, HELLO, CARD, PAST, NOW, SHELF, DEMO, PLA
 @Composable private fun Entry(title: String, state: String, icon: List<String>?, s: Skin, mark: Boolean = false, go: () -> Unit) { val b = buzz()
   Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { b(Hap.CONTEXT_CLICK); go() }.semantics(mergeDescendants = true) { if (mark) stateDescription = "Needs you" }.heightIn(min = 68.dp).padding(vertical = Gap.s), Arrangement.spacedBy(Gap.s + Gap.xs), Alignment.CenterVertically) {
     if (icon != null) Box(Modifier.size(40.dp), Alignment.Center) { Glyph(icon, s.ink) }
-    Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { BasicText(title, Modifier.weight(1f, fill = false), s.entry()); if (mark) Box(Modifier.padding(start = 10.dp).size(10.dp).background(s.ink)) }
+    Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { BasicText(title, Modifier.weight(1f, fill = false), s.entry()); if (mark) Box(Modifier.padding(start = 10.dp).size(10.dp).background(s.accent)) }
       BasicText(state, style = s.t(16), maxLines = 1, overflow = TextOverflow.Ellipsis) }
     Glyph(Glyphs.NEXT, s.ink, Modifier.size(width = 13.dp, height = 18.dp)) } }
 
@@ -279,14 +297,14 @@ private fun stateOf(p: Page, snags: Int, looked: String): String { val clock = {
   val made = listOfNotNull(Kept.plants.size.takeIf { it > 0 }?.let { count(it, "plant", "plants") }, Kept.shapes.size.takeIf { it > 0 }?.let { count(it, "shape", "shapes") }, Kept.tunes.size.takeIf { it > 0 }?.let { count(it, "tune", "tunes") })
   val inWay = if (snags == 0) "Nothing in the way" else if (snags == 1) "One thing in the way" else "$snags things in the way"
   return when (p) {
-    Page.PIP -> (if (Brain.paired) listOf(mood, reach) else emptyList<String>()).plus(Hues[Brain.hue].first).joinToString(", ")
+    Page.PIP -> (if (Brain.paired) listOf(mood, reach) else emptyList<String>()).plus(if (NewLook.on) "New look" else Hues[Brain.hue].first).joinToString(", ")
     Page.NOTICES -> if (snags > 0 || !Brain.paired) (if (Brain.paired) inWay else count(Bells.all.size, "reminder", "reminders")) else listOf(inWay, count(Bells.all.size, "reminder", "reminders")).joinToString(", ")
     Page.CAN -> if (!Brain.paired) "Cards I can show" else listOfNotNull(hands(), connectionsState().takeIf { Connected.ready && Connected.accounts.all().isNotEmpty() }).joinToString(", ")
     Page.THINGS -> listOfNotNull(Heart.kept.size.takeIf { it > 0 }?.let { count(it, "souvenir", "souvenirs") }).plus(made).plus(if (Minds.isOwn) listOfNotNull(Lists.book.lists.size.takeIf { it > 0 }?.let { count(it, "list", "lists") }, Lists.book.trackers.size.takeIf { it > 0 }?.let { count(it, "tracker", "trackers") }) else emptyList()).joinToString(", ").ifEmpty { "Nothing yet" }
     Page.THINK -> if (needs(Page.UPDATES, snags) && Update.stage != Update.Stage.NONE) "There's a newer me" else Minds.label
     Page.CHARACTER -> mood
     Page.FIRST -> reach + if (Brain.quiet) ", quiet ${clock(Brain.from)} to ${clock(Brain.to)}" else ""
-    Page.LOOK -> Hues[Brain.hue].first + (if (Colours.follow && Brain.hue != Colours.BLACK) ", follows phone" else "") + if (Brain.sounds) ", sounds on" else ", sounds off"
+    Page.LOOK -> (if (NewLook.on) "New look" else Hues[Brain.hue].first + if (Colours.follow && Brain.hue != Colours.BLACK) ", follows phone" else "") + if (Brain.sounds) ", sounds on" else ", sounds off"
     Page.BACKGROUND -> "Home screen and background"
     Page.REACH -> inWay
     Page.BELLS -> if (Jobs.on) listOfNotNull(Jobs.morning.takeIf { it.on }?.let { "Morning note ${it.at}" }, Bells.all.size.takeIf { it > 0 }?.let { count(it, "reminder", "reminders") }, Jobs.watches.count { it.on }.takeIf { it > 0 }?.let { "watching ${count(it, "thing", "things")}" }).joinToString(", ").replaceFirstChar { it.uppercase() }.ifEmpty { "Nothing planned" }
@@ -306,7 +324,7 @@ private fun stateOf(p: Page, snags: Int, looked: String): String { val clock = {
   var snags by remember { mutableIntStateOf(if (Brain.paired) snags(c).size else 0) }; LaunchedEffect(page) { if (Brain.paired) snags = snags(c).size }
   BackHandler(page != null) { page = Menu.back(page) }
   if (news) News(hue) { news = false }
-  AnimatedContent(page, Modifier.fillMaxWidth().padding(top = 90.dp).then(if (Colours.black) Modifier.border(1.dp, s.ink, RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)) else Modifier).background(s.paper).pointerInput(Unit) { detectTapGestures { } }.navigationBarsPadding().imePadding(), transitionSpec = { (fadeIn(tween(260, 90)) togetherWith fadeOut(tween(110))).using(SizeTransform(clip = true) { _, _ -> tween(340, easing = Ease) }) }, contentAlignment = Alignment.BottomCenter) { at ->
+  AnimatedContent(page, Modifier.fillMaxWidth().padding(top = 90.dp).then(if (s.px) Modifier.border(Calm.BORDER, s.line, StepShape(bottom = false)) else if (Colours.black) Modifier.border(1.dp, s.ink, RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)) else Modifier).background(s.paper).pointerInput(Unit) { detectTapGestures { } }.navigationBarsPadding().imePadding(), transitionSpec = { (fadeIn(tween(260, 90)) togetherWith fadeOut(tween(110))).using(SizeTransform(clip = true) { _, _ -> tween(340, easing = Ease) }) }, contentAlignment = Alignment.BottomCenter) { at ->
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(22.dp, 20.dp, 22.dp, 14.dp), Arrangement.spacedBy(if (at == null || at.group) Gap.xs else Gap.m)) {
       if (at == null) {
         Menu.groups.forEach { g -> Entry(g.title, stateOf(g, snags, looked), g.icon, s, needs(g, snags)) { page = g } }
@@ -347,7 +365,7 @@ fun wallpaper(c: android.content.Context) { runCatching { c.startActivity(androi
 private fun updateWords(n: Update.New) = when (Update.stage) { Update.Stage.LOADING -> "Fetching the new me, ${(Update.part * 100).toInt()}%"; Update.Stage.ALLOW -> "Android needs your yes, once. Switch on \"Allow from this source\", then come back."; Update.Stage.INSTALLING -> "One moment. I'll be right back."; Update.Stage.FAILED -> "The update didn't work. Nothing is lost."; else -> "There's a newer me: ${n.name}." }
 private fun updateAction() = when (Update.stage) { Update.Stage.ALLOW -> "Open that page"; Update.Stage.FAILED -> "Try again"; else -> "Update and restart" }
 /** A newer Pip is ready. He never restarts by himself. */
-@Composable fun UpdateLine(s: Skin) { val c = LocalContext.current; val n = Update.new ?: return; Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.ink, Edge).padding(14.dp), Arrangement.spacedBy(10.dp)) {
+@Composable fun UpdateLine(s: Skin) { val c = LocalContext.current; val n = Update.new ?: return; Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.line, Edge).padding(14.dp), Arrangement.spacedBy(10.dp)) {
   BasicText(updateWords(n), style = s.t(18, 700, lh = 1.28f))
   if (Update.stage != Update.Stage.LOADING && Update.stage != Update.Stage.INSTALLING) Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Btn(updateAction(), s, Modifier.weight(1f), fill = true) { if (Update.stage == Update.Stage.FAILED) Update.check(true) else Update.install(c) }; Btn("Later", s) { Update.later() } } } }
 /** Settings, Updates: which version is here, and the newer one when there is one. */
@@ -369,9 +387,11 @@ private fun updateAction() = when (Update.stage) { Update.Stage.ALLOW -> "Open t
   l.forEach { x -> val t = x.say.substringBefore(". ").trimEnd('.'); val rest = x.say.substringAfter(". ", "").ifBlank { null }
     Setting(t, s, rest, icon = Glyphs.ALERT, wide = true, control = { Btn(x.fix, s, Modifier.fillMaxWidth()) { runCatching { c.startActivity(x.go) }.onFailure { runCatching { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS)) } } } }) } }
 @Composable private fun LookPage(s: Skin) {
-  ColourPicker(s)
+  // the new look brings its own colours; the chosen one is kept and comes back with the old look
+  if (NewLook.on) Setting("Colour", s, NewLook.COLOUR)
+  else { ColourPicker(s)
   if (Brain.hue == Colours.BLACK) BasicText("Black all day and night.", style = s.line())
-  else Toggle("Follow my phone", Colours.follow, s, if (Colours.choosingDay) "Black while your phone is dark. Your colour when it's light." else "Black when your phone is dark.") { Colours.followPhone(it) }
+  else Toggle("Follow my phone", Colours.follow, s, if (Colours.choosingDay) "Black while your phone is dark. Your colour when it's light." else "Black when your phone is dark.") { Colours.followPhone(it) } }
   Section()
   Toggle("Sounds", Brain.sounds, s) { Brain.sounds = it }; Toggle("Music", Brain.music, s) { Brain.music = it }; Toggle("Vibration", Brain.haptics, s) { Brain.haptics = it }
   var auto by remember { mutableStateOf(Voice.byItself) }; Toggle("Send voice messages", auto, s, if (auto) "I send when you've been quiet a moment." else "I listen until you press send.", a = "Auto", z = "I press") { Voice.byItself = it; auto = it }
@@ -379,7 +399,7 @@ private fun updateAction() = when (Update.stage) { Update.Stage.ALLOW -> "Open t
   Toggle(NewLook.TITLE, NewLook.on, s, NewLook.line(NewLook.on), NEW_LOOK) { NewLook.on = it }
   Toggle("Dance to music", Party.wanted, s, if (Party.wanted) "When music plays on this phone." else null, Info("Dancing", listOf("When music plays on this phone, I have a little dance in my lights.", "Not for podcasts, videos or calls.", "To see music from other apps, I need notification access."))) { Party.wanted = it }; Party.Note(s) }
 /** What the beta new look is, and what it leaves alone. */
-private val NEW_LOOK = Info("New look", listOf("I'm round, with a finer face, in a little room of my own.", "I still fall, purr, get dizzy and do everything else.", "My widget, background and games keep my usual look.", "It's still a test. Switch back here any time."))
+private val NEW_LOOK = Info("New look", listOf("I'm round and bigger, in a room of my own.", "I fall whichever way you turn the phone.", "The whole app takes my room's colours. Not my widget yet.", "It's still a test. Switch back here any time."))
 /** Pip outside the app: a small me on the home screen, and the whole of me as the background. */
 @Composable private fun BackgroundPage(s: Skin) { val c = LocalContext.current; val wm = remember { android.appwidget.AppWidgetManager.getInstance(c) }
   if (wm.isRequestPinAppWidgetSupported) Setting("Home screen", s, "A small me you can poke.", wide = true, control = { Btn("Put me on the home screen", s, Modifier.fillMaxWidth()) { pinFace(c) } })

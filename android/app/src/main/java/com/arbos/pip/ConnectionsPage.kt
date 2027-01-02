@@ -95,7 +95,7 @@ private fun levelLine(c: Connection, l: Level) = if (l == Level.LOOK) "I only fi
 
 /** Offered once, when something they asked needed a connection that isn't there. */
 @Composable fun OfferLine(s: Skin, open: () -> Unit) { val c = Connected.offer ?: return
-  Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.ink, RoundedCornerShape(8.dp)).padding(14.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp)) {
+  Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.line, Calm.EDGE).padding(14.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp)) {
     BasicText(if (c.id == "gmail") "I could look in your mail for that, if you connect Gmail. You choose how much I may do." else "I could do that in Google Calendar, if you connect it. You choose how much I may do.", style = s.t(18, 700, lh = 1.28f))
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Btn("Show me", s, Modifier.weight(1f), fill = true) { Connected.offer = null; open() }; Btn("Not now", s) { Connected.offer = null } } } }
 
@@ -103,4 +103,4 @@ private fun levelLine(c: Connection, l: Level) = if (l == Level.LOOK) "I only fi
 @Composable fun ExactCard(c: CardData, s: Skin) { val words = c.raw.optString("exact")
   Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
     c.rows.forEach { (k, v) -> Column(Modifier.fillMaxWidth().semantics(true) {}) { BasicText(k, style = s.t(15)); BasicText(v, style = s.t(19, 800, lh = 1.22f)) } }
-    if (words.isNotEmpty()) Column(Modifier.fillMaxWidth().border(2.dp, s.ink, RoundedCornerShape(9.dp)).padding(16.dp, 14.dp)) { BasicText(words, style = s.t(18, 600, lh = 1.4f)) } } }
+    if (words.isNotEmpty()) Column(Modifier.fillMaxWidth().border(2.dp, s.line, Calm.corner(9.dp)).padding(16.dp, 14.dp)) { BasicText(words, style = s.t(18, 600, lh = 1.4f)) } } }

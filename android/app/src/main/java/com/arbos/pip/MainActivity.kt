@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
   private fun camera() { val f = File(Store.dir("files"), "camera-" + Seal.id() + ".jpg"); snapped = f
     try { snap.launch(androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f)) } catch (_: android.content.ActivityNotFoundException) { snapped = null; Brain.feel(Mood.SHRUG, 2500, "No camera here") } }
   private fun has(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
-  override fun onCreate(b: Bundle?) { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Colours.ground())); super.onCreate(b); val t = Color.TRANSPARENT; enableEdgeToEdge(SystemBarStyle.auto(t, t), SystemBarStyle.auto(t, t)); window.isNavigationBarContrastEnforced = false
+  override fun onCreate(b: Bundle?) { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Colours.appGround())); super.onCreate(b); val t = Color.TRANSPARENT; enableEdgeToEdge(SystemBarStyle.auto(t, t), SystemBarStyle.auto(t, t)); window.isNavigationBarContrastEnforced = false
     if (Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f) Brain.calm = true
     volumeControlStream = android.media.AudioManager.STREAM_MUSIC; Sound.init(this); if (b == null) handle(intent)
     setContent { App(talk = { hold -> if (has(Manifest.permission.RECORD_AUDIO)) Voice.begin(this, hold) else mic.launch(Manifest.permission.RECORD_AUDIO) }, photo = { if (Minds.isOwn) Eyes.choosing = true else pick.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }, view = ::view); PermissionHelp()

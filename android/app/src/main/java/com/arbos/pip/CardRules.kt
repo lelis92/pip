@@ -30,7 +30,7 @@ object CardRules {
   if (bell == null) return
   val left by produceState((bell.at - System.currentTimeMillis()).coerceAtLeast(0), bell.id) { while (true) { value = (bell.at - System.currentTimeMillis()).coerceAtLeast(0); delay(1000) } }
   val clock = java.time.Instant.ofEpochMilli(bell.at).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
-  Column(Modifier.fillMaxWidth().padding(top = 16.dp).border(1.dp, s.ink, RoundedCornerShape(8.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+  Column(Modifier.fillMaxWidth().padding(top = 16.dp).border(if (s.px) Calm.BORDER else 1.dp, s.line, Calm.EDGE).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
     BasicText(if (bell.ring) "I'll ring at $clock." else if (bell.write) "I'll write to you at $clock." else "Kept on this phone for $clock.", style = s.t(22, 700))
     val seconds = left / 1000
     BasicText(if (seconds == 0L) "It's time." else if (seconds >= 3600) "%d h %02d min left".format(seconds / 3600, seconds / 60 % 60) else "%d:%02d left".format(seconds / 60, seconds % 60), style = s.t(20, 800))

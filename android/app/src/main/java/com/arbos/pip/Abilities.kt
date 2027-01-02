@@ -41,7 +41,7 @@ object PermissionReturn {
 /** He needs a yes before he can do what was asked. It goes away by itself once it is switched on. */
 @Composable fun NeedLine(s: Skin) { val n = Hands.need ?: return; val a = LocalContext.current as? android.app.Activity
   LaunchedEffect(n) { while (true) { delay(1000); if (Acts.granted(n)) { Hands.need = null; if (n == Need.MEDIA) Tunes.start(); Brain.feel(Mood.GLAD, 1600, "Thank you"); break } } }
-  Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.ink, RoundedCornerShape(8.dp)).padding(14.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp)) {
+  Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.line, Calm.EDGE).padding(14.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(10.dp)) {
     BasicText(n.say, style = s.t(18, 700, lh = 1.28f))
     if (n != Need.CALENDAR) BasicText(GREY, style = s.t(16, lh = 1.3f))
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) { Btn(n.fix, s, Modifier.weight(1f), fill = true) { a?.let { Acts.fix(it, n) } }; Btn("Not now", s) { Hands.need = null } }
