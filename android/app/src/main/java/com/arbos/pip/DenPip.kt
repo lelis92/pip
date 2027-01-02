@@ -83,6 +83,11 @@ class DenPip(val room: DenRoom, seed: Int = 5) : Tumble {
   /** The face the app gives him (LightFace's, with every mood and reaction), and the den's own over it (cross, caught). */
   var baseFace = Pose()
   var moodFace: Pose? = null; var moodAmount = 1f
+  /** His finer face (0.32, DenFace.kt): drawn in half-lights, its expression picked from what the app and the den
+   *  know; [moodName] is Brain's mood, [temper] Heart's temper or feeling, [scene] a scene of his days is on (its faces
+   *  come from LightFace's numbers), [denFace] a face the den asks for (the tower fell, caught at it). */
+  val fine = DenFace(seed.toLong()); private val cue = DenFace.Cue()
+  var moodName = "IDLE"; var temper = "pip"; var scene = false; var denFace: DenFace.X? = null
   /** He blinks by himself when the app does not drive his eyes (the computer demos). */
   var autoBlink = false; private var blinkAt = 3f
   /** What he carries between his hands above his head, if anything. */
@@ -231,7 +236,18 @@ class DenPip(val room: DenRoom, seed: Int = 5) : Tumble {
     if (autoBlink) { blink = if (t in blinkAt..blinkAt + .12f) 0f else 1f; if (t > blinkAt + .12f) blinkAt = t + 2.5f + rnd.nextFloat() * 3.5f }
     if (waveT >= 0f) { waveT += dt; if (waveT > 1.1f) waveT = -1f }
     rig(t, dt)
+    feel(dt)
   }
+
+  /** What his face is to show, from the app's touch and mood and what he is doing (DenFace.pick), stepped. */
+  private fun feel(dt: Float) { val c = cue; val k = touchKind ?: (if (waveT >= 0f) "wave" else null)
+    c.mood = when (k) { null -> moodName; "purr" -> "PURR"; "dizzy" -> "DIZZY"; "glad" -> "GLAD"; "lift" -> "LIFT"; else -> "POKED" }
+    c.reaction = when (k) { "wave" -> "boop"; "lookup", "nuzzle" -> if (touchTop) "pat" else k; null -> ""; else -> k }
+    c.age = if (touchKind == null) max(0f, waveT) + .2f else touchAge
+    c.lean = temper; c.act = act.name; c.actT = actT; c.tumbling = turning; c.carrying = carry != null; c.sleeping = act == Act.SLEEP
+    c.beat = room.beat; c.night = room.sky.phase == DenSky.Phase.NIGHT; c.scene = scene; c.den = denFace; c.pose = face
+    fine.talk = if (moodName == "SPEAK") face[10] else if (moodName == "EAT") (if ((room.t * 3f) % 1f < .5f) .5f else 0f) else 0f
+    fine.step(dt, c, face[0], face[1], drawView) }
 
   /** The turn as an eased move (motion v2, section 3.2): a cubic that starts from the speed he already has, a quarter
    *  turn in 14 frames, a half in 22; his feet step in place meanwhile. */
@@ -437,51 +453,20 @@ class DenPip(val room: DenRoom, seed: Int = 5) : Tumble {
     if (yr < -1f) return 0
     val y = yr * BODY_H / qBodyH
     val shear = (lean * yr).roundToInt()
-    val xAct = (u - shear) * (HW_FRONT - (HW_FRONT - HW_SIDE) * abs(sinV)) / qHw
     val uu = (u - shear) * HW_FRONT / qHw
     val bottomRound = if (y < 2.5f) (2.5f - y).pow(2) * .45f else 0f
     val shoulder = BODY_H - 6f
-    if (y <= shoulder) return if (abs(uu) <= HW_FRONT - bottomRound) face(xAct, y) else 0
+    if (y <= shoulder) return if (abs(uu) <= HW_FRONT - bottomRound) 1 else 0
     if (y > BODY_H + EARS + 2f) return 0
+    // the ears (0.32, Aphrodite's face sheet): his sides run straight up into them, then a clean stair of one light a
+    // row to a one-light point; the inner edge drops a light every two rows to his flat head, a wide notch between
     val turn = sinV; val side = if (uu < 0f) -1f else 1f; val flick = if (side < 0f) qEarL else qEarR
-    val tip = BODY_H + EARS + flick * 1.2f - (if (turn * side < 0f) abs(turn) * 1.5f else 0f)
-    val outer = HW_FRONT - (y - shoulder) * ((HW_FRONT - 8f) / (tip - shoulder))
-    val inner = if (y <= BODY_H) 0f else 3f + (y - BODY_H) * ((8f - 3f) / max(.5f, tip - BODY_H))
-    val a = abs(uu) + side * flick * (y - BODY_H).coerceAtLeast(0f) * .35f
-    if (y <= tip && a <= outer && a >= inner) return if (y <= BODY_H - 1f) face(xAct, y) else 1
+    val tip = BODY_H + EARS + (flick * 2f).roundToInt() / 2f - (if (turn * side < 0f) (abs(turn) * 3f).roundToInt() / 2f else 0f)
+    val a = abs(uu) + side * (flick * (y - BODY_H).coerceAtLeast(0f) * .35f).roundToInt()
+    if (y <= BODY_H) return if (a <= HW_FRONT) 1 else 0
+    val outer = min(HW_FRONT, 8.5f + (tip - y)); val inner = 7.5f - (tip - y) * .5f
+    if (y <= tip && a <= outer && a >= inner) return 1
     return 0 }
-
-  /** His face on the body at (x across, y up from the body's base): eyes, smile, brows, turned with his view. */
-  private fun face(x: Float, y: Float): Int {
-    val v = face; val facing = cosV
-    if (facing < -.15f) return 1  // his back
-    val open = blink
-    for (q in 0..1) { if (!eyeOn[q]) continue
-      val cx = eyeX[q]; val cy = (18f - v[1] * .55f + qFy).roundToInt().toFloat()
-      val hEye = (if (q == 0) v[2] else v[3]) * open * (10f / 3.3f); val wEye = eyeW[q]
-      val dx = x - cx; val dy = y - cy
-      if (v[19] > .4f) { val r = hypot(dx, dy); val a = atan2(dy, dx); if (r < 4.6f && abs(r - 3.2f) < .9f && ((a + 6.283f + room.t * 6f) % 6.283f) > 1.2f) return 2; continue }
-      if (v[20] > .4f) { val r = hypot(dx / 1.0f, dy / 1.2f); if (abs(r - 3.6f) < .8f) return 2; if (hypot(dx - v[21] * .6f, dy + v[22] * .6f) < 1.4f) return 0; continue }
-      if (v[7] > .5f) { val r = hypot(dx / 1.1f, (dy + 1.5f) / 1.2f); if (abs(r - 2.6f) < .65f && dy > -.8f) return 2; continue }
-      if (abs(dx) > wEye / 2) continue
-      if (hEye < 1.6f) { if (abs(dy + .3f) <= .5f) return 2; continue }
-      val top = hEye / 2 * (1 - v[5] * 1.6f + v[6] * (if (q == 0) -1f else 1f) * dx * .3f)
-      if (dy in -hEye / 2..top) return if (dy < -hEye / 2 + 1f && hEye > 4f) 3 else 2
-    }
-    if (v[13] > .35f) for (q in 0..1) { if (!eyeOn[q]) continue
-      val cx = browX[q] + qFx; val by = 25f + (if (q == 0) v[14] else v[15]) * .9f - v[1] * .3f + qFy
-      val slope = (if (q == 0) 1f else -1f) * -.25f * (if (v[14] + v[15] < 0f) 1f else 0f)
-      if (abs(x - cx) < 2.2f && abs(y - (by + slope * (x - cx))) < .55f) return 7 }
-    if (facing > .25f) {
-      val mx = qMouth; val my = (11f - v[12] * .4f + v[1] * -.1f + qFy).roundToInt().toFloat()
-      val cap = if (v[9] > 1.6f || v[10] > .3f) 9f else 1.7f
-      val hw = max(1.2f, min(v[8] * .5f, cap) * facing); val dx = x - mx; val dy = y - my
-      if (v[10] > .6f) { val r = hypot(dx / max(1f, hw * .7f), dy / (1f + v[10] * .5f)); if (r < 1f) return if (r < .55f) 5 else 4 }
-      else if (abs(dx) <= hw + .4f) { val curve = v[9].coerceIn(-2f, 2.5f); val ends = abs(dx) > hw - .6f
-        val lift = if (curve > .45f) (if (ends) 1f else 0f) else if (curve < -.45f) (if (ends) -1f else 0f) else 0f
-        if (abs(dy - lift) < .55f) return 4 }
-    }
-    return 1 }
 
   /** The arms and hands at (u, v): 10 an arm, 11 a hand, 12 a hand's lit top edge; [front] only those in front of him. */
   private fun limb(u: Float, v: Float, front: Boolean): Int {
@@ -533,6 +518,15 @@ class DenPip(val room: DenRoom, seed: Int = 5) : Tumble {
         10, 11 -> DenMat.K
         else -> if (lit && ((nx != 0 && empty(ii + nx, jj)) || (ny != 0 && empty(ii, jj + ny)))) DenMat.L else DenMat.K }
       p.put(i, j, c, DenRoom.LAYER_PIP) }
+    // his face, in half-lights over his body (0.32): cell (0, 0) just right of his middle on his eyes' middle row, 20
+    // lights up his body (squashed with it), moved by the lean and LightFace's face offset; only on his body's lights
+    if (fine.compose(drawView)) {
+      val u0 = (lean * 20f * qBodyH / BODY_H).roundToInt() + qFx; val v0 = ((qBase + 20f * qBodyH / BODY_H + qFy) * 2f).roundToInt() / 2f
+      // (on his body, and on an arm's stub too: black on black, it would only cut his cheeks; his hands still hide it)
+      for (jj in 0 until n) for (ii in 0 until n) { val l = lab[jj * n + ii]; if (l != 1 && l != 10) continue
+        for (b in 0..1) for (a in 0..1) { val dx = x0 + ii + (a + .5f) / 2f - ox; val dy = y0 + jj + (b + .5f) / 2f - oy
+          val u = dx * cs + dy * sn; val v = -(-dx * sn + dy * cs)
+          val c = fine.at(floor((u - u0) * 2f).toInt(), floor((v0 - v) * 2f).toInt()); if (c >= 0) p.fine(2 * (x0 + ii) + a, 2 * (y0 + jj) + b, c) } } }
     if (asleep) zed(p)
   }
 
@@ -546,7 +540,7 @@ class DenPip(val room: DenRoom, seed: Int = 5) : Tumble {
   fun key(): Long { var h = 7L; fun mix(v: Int) { h = h * 31 + v }
     mix(snRX.q.toInt()); mix(snRY.q.toInt()); mix((angle * 40).roundToInt()); mix((drawView * 20).roundToInt()); mix(qLevel); mix(qBase.toInt()); mix((sitting * 8).roundToInt())
     for (v in qFoot) mix(v.toInt()); for (v in qHand) mix(v.toInt()); mix(if (fist[0]) 1 else 0); mix(if (fist[1]) 1 else 0); mix((depth[0] / 3).toInt()); mix((depth[1] / 3).toInt())
-    mix((qEarL * 2).toInt()); mix((qEarR * 2).toInt()); mix((lean * 30).roundToInt()); mix((blink * 4).roundToInt()); for (v in face) mix((v * 6).roundToInt())
+    mix((qEarL * 2).toInt()); mix((qEarR * 2).toInt()); mix((lean * 30).roundToInt()); mix(fine.key())
     mix(act.ordinal); mix(if (asleep) (room.t * 3).toInt() else 0); mix((body.x * 2).roundToInt()); mix((body.y * 2).roundToInt()); mix((rise * 2).roundToInt()); mix((legs * 2).roundToInt())
     for (v in hand) mix((v * 2).roundToInt()); mix((squash * 20).roundToInt())
     return h }
@@ -560,7 +554,7 @@ class DenPip(val room: DenRoom, seed: Int = 5) : Tumble {
   fun hit(x: Float, y: Float): Boolean { val dx = x - rootX; val dy = y - rootY; val u = dx * cos(angle) + dy * sin(angle); val v = -(-dx * sin(angle) + dy * cos(angle)); return abs(u) < 17f && v in -2f..(BODY_H + EARS + 10f) }
   /** A finger at (x, y) on him, as a place on his face (-1..1 each way, Heart.kt's zones: the eyes at y -.55..12 and x
    *  about .37, the mouth below, the top of his head under -.55), whichever way he is turned. */
-  fun onFace(x: Float, y: Float): Pair<Float, Float> { val fx = rootX + upX * 18f; val fy = rootY + upY * 18f
+  fun onFace(x: Float, y: Float): Pair<Float, Float> { val fx = rootX + upX * 20f; val fy = rootY + upY * 20f
     val dx = x - fx; val dy = y - fy; val u = dx * cos(angle) + dy * sin(angle); val v = -dx * sin(angle) + dy * cos(angle)
     return (u / 16f) to (v / 14f) }
 }

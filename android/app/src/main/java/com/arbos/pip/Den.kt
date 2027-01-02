@@ -105,8 +105,15 @@ class DenSprite(rows: List<String>) {
  *  layer drew it (the room behind, or a thing in it: a thing casts a shadow on the room behind). */
 class DenPicture(val w: Int, val h: Int) {
   val code = IntArray(w * h); val layer = ByteArray(w * h)
-  fun clear(c: Int = -1) { code.fill(c); layer.fill(0) }
-  fun put(i: Int, j: Int, c: Int, l: Int = 0) { if (i in 0 until w && j in 0 until h && c >= 0) { val q = j * w + i; code[q] = c; layer[q] = l.toByte() } }
+  /** Half-lights over the lights (2w by 2h, palette indices, -1 none): Pip's finer face (0.32). A light drawn over
+   *  them clears them, so a thing in front of his face hides it. */
+  val fine = IntArray(w * h * 4) { -1 }; private var fineOn = false
+  fun clear(c: Int = -1) { code.fill(c); layer.fill(0); if (fineOn) { fine.fill(-1); fineOn = false } }
+  fun put(i: Int, j: Int, c: Int, l: Int = 0) { if (i in 0 until w && j in 0 until h && c >= 0) { val q = j * w + i; code[q] = c; layer[q] = l.toByte()
+    if (fineOn) { val f = 2 * j * 2 * w + 2 * i; fine[f] = -1; fine[f + 1] = -1; fine[f + 2 * w] = -1; fine[f + 2 * w + 1] = -1 } } }
+  /** A half-light at (i, j) of the 2w by 2h grid. */
+  fun fine(i: Int, j: Int, c: Int) { if (i in 0 until 2 * w && j in 0 until 2 * h && c >= 0) { if (!fineOn) { fine.fill(-1); fineOn = true }; fine[j * 2 * w + i] = c } }
+  val hasFine get() = fineOn
   operator fun get(i: Int, j: Int) = if (i in 0 until w && j in 0 until h) code[j * w + i] else -1
   fun rect(x0: Int, y0: Int, x1: Int, y1: Int, c: Int, l: Int = 0) { for (j in y0 until y1) for (i in x0 until x1) put(i, j, c, l) }
 }

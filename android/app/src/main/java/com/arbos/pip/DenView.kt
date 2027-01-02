@@ -30,14 +30,17 @@ class DenPanel {
   /** The life kept on the phone (declared before the room, which is opened from it). */
   private var kept = DenLife.State()
   var room = open(0); private set
-  private var rgb = IntArray(DenFrame.W * room.H)
-  private var pics = Array(3) { Bitmap.createBitmap(DenFrame.W, room.H, Bitmap.Config.ARGB_8888) }
+  // the picture at two pixels a light: his face is drawn in half-lights (0.32)
+  private var rgb = IntArray(DenFrame.W * 2 * room.H * 2)
+  private var pics = Array(3) { Bitmap.createBitmap(DenFrame.W * 2, room.H * 2, Bitmap.Config.ARGB_8888) }
   private var turn = 0; private var drawnVersion = -1
   private var w = 0f; private var h = 0f; private var ox = 0f; private var oy = 0f; private var cell = 0f
   private var flips = 0; private var last = -1f; private var skyAt = -9f; private var savedAt = 0f; private var soundAt = 0f; private var knockAt = 0f
   private var lastFrameMs = SystemClock.elapsedRealtime()
   private var demoDance = -1f; private var lastLx = 0f; private var lastLy = 0f; private var pushAt = -9f
   private var costStep = 0L; private var costDraw = 0L; private var costN = 0
+  /** His temper or feeling of the moment (Heart), read once a second with the clock. */
+  private var temper = "pip"
 
   companion object {
     /** The demos only (debuggable builds, MainActivity "den" extra): hours added to the clock, and how fast it runs. */
@@ -71,7 +74,7 @@ class DenPanel {
 
   /** Makes the device [g] rows taller (a tall box); a change of a row or two keeps the room. */
   fun grow(g: Int) { val n = g.coerceIn(0, 60); if (n == grow || kotlin.math.abs(n - grow) < 3 && drawnVersion >= 0) return
-    grow = n; room = open(n); rgb = IntArray(DenFrame.W * room.H); pics = Array(3) { Bitmap.createBitmap(DenFrame.W, room.H, Bitmap.Config.ARGB_8888) }; drawnVersion = -1; flips = 0 }
+    grow = n; room = open(n); rgb = IntArray(DenFrame.W * 2 * room.H * 2); pics = Array(3) { Bitmap.createBitmap(DenFrame.W * 2, room.H * 2, Bitmap.Config.ARGB_8888) }; drawnVersion = -1; flips = 0 }
 
   /** Advances the room from [lf] (already stepped). True when the picture changed. */
   fun step(lf: LightFace, t: Float, inp: LightInput, lights: FloatArray, f: PxFace.Frame): Boolean {
@@ -81,12 +84,14 @@ class DenPanel {
     lf.look(f)
     val r = room; val dt = if (last < 0) 1 / 60f else (t - last).coerceIn(0f, .05f); last = t
     // the clock's light, once a second
-    if (t - skyAt > 1f || skyAt < 0) { skyAt = t; val n = now(); r.sky = DenSky.at(n) }
+    if (t - skyAt > 1f || skyAt < 0) { skyAt = t; val n = now(); r.sky = DenSky.at(n); temper = Heart.soreNow.ifEmpty { Heart.lean } }
     val m = Brain.mood
     r.calm = Brain.calm; r.sleeping = m == Mood.SLEEP; r.thinking = m == Mood.THINK; r.charge = if (m == Mood.ASK) Brain.charge else 0f
     r.free = Brain.ask == null && m in listOf(Mood.IDLE, Mood.PEEK, Mood.PLAY) && !Party.on && Life.now == null
     r.beat = if (Party.on) Party.danceBeat() else if (demoDance >= 0f) { demoDance += dt * 2f; demoDance } else -1f
     r.speaking = if (m == Mood.SPEAK) 1f else 0f
+    // his finer face (0.32, DenFace.kt) picks its expression from these too
+    r.pip.moodName = m.name; r.pip.temper = temper; r.pip.scene = Life.now != null || f.covered
     // his face is LightFace's: every mood, reaction and scene he has
     val v = f.face; r.pip.baseFace = Pose(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], v[11], v[12], v[13], v[14], v[15], v[16], v[17], v[18], v[19], v[20], v[21], v[22]); r.pip.blink = f.blink
     // what his lights show (a scene of his days, a photo, a list) is in the window meanwhile; a card's picture too
@@ -143,14 +148,14 @@ class DenPanel {
     val age = if (m == Mood.POKED) (System.currentTimeMillis() - Brain.reactedAt) / 1000f else (System.currentTimeMillis() - feltAt) / 1000f
     r.touch(kind, age, Brain.touchX, Brain.touchY, Brain.touches)
     val f = inp.touch; val p = r.pip
-    if (f != null && cell > 0f) { val u = f.x * 16f; val v = f.y * 14f; val fx = p.rootX + p.upX * 18f; val fy = p.rootY + p.upY * 18f
+    if (f != null && cell > 0f) { val u = f.x * 16f; val v = f.y * 14f; val fx = p.rootX + p.upX * 20f; val fy = p.rootY + p.upY * 20f
       r.finger(fx + u * kotlin.math.cos(p.angle) - v * kotlin.math.sin(p.angle), fy + u * kotlin.math.sin(p.angle) + v * kotlin.math.cos(p.angle)) } else r.finger(null, null)
     if (inp.rippleAt != ripple) { ripple = inp.rippleAt; if (cell > 0f && w > 0f) r.ripple((inp.ripple.x / COLS * w - ox) / cell, (inp.ripple.y / ROWS * h - oy) / cell) } }
 
   /** A finger on the box (-1..1 each way): on Pip it is a place on his face (as the old box had it); else -1 marks it. */
   fun aim(q: Offset): Offset { if (cell <= 0f) return q
     val x = ((q.x + 1) / 2 * w - ox) / cell; val y = ((q.y + 1) / 2 * h - oy) / cell
-    // his face's middle, 18 lights up his body from his feet, in his own turned frame (DenPip.onFace)
+    // his face's middle, 20 lights up his body from his feet (0.32), in his own turned frame (DenPip.onFace)
     val (u, v) = room.pip.onFace(x, y); return Offset(u, v) }
   /** A tap at (-1..1 each way): 0 it is on Pip (a poke), 1 the room took it (he goes to it), 2 the pill (Talk). */
   fun tap(q: Offset): Int { if (cell <= 0f) return 0
@@ -162,13 +167,15 @@ class DenPanel {
     val fit = min(size.width / DenFrame.W, size.height / rh); if (fit <= 0f) return@with
     val s = if (fit >= 2f) floor(fit) else fit; cell = s
     ox = floor((size.width - s * DenFrame.W) / 2); oy = floor((size.height - s * rh) / 2)
-    val pal = DenPal.RGB; val o = r.out
-    for (q in o.indices) rgb[q] = if (o[q] < 0) 0 else (0xFF shl 24) or pal[o[q]]
+    val pal = DenPal.RGB; val o = r.out; val fine = r.fine; val w2 = DenFrame.W * 2
+    for (q in o.indices) { val c = if (o[q] < 0) 0 else (0xFF shl 24) or pal[o[q]]; val f = 2 * (q / DenFrame.W) * w2 + 2 * (q % DenFrame.W)
+      rgb[f] = fine[f].let { if (it < 0) c else (0xFF shl 24) or pal[it] }; rgb[f + 1] = fine[f + 1].let { if (it < 0) c else (0xFF shl 24) or pal[it] }
+      rgb[f + w2] = fine[f + w2].let { if (it < 0) c else (0xFF shl 24) or pal[it] }; rgb[f + w2 + 1] = fine[f + w2 + 1].let { if (it < 0) c else (0xFF shl 24) or pal[it] } }
     val k = turn; turn = (turn + 1) % pics.size
-    pics[k].setPixels(rgb, 0, DenFrame.W, 0, 0, DenFrame.W, rh)
+    pics[k].setPixels(rgb, 0, w2, 0, 0, w2, rh * 2)
     // one picture scaled up by a whole number with no smoothing: every light a crisp square (no per-pixel shader, so a
     // phone's GPU, or a virtual phone's software one, does next to nothing)
-    drawImage(pics[k].asImageBitmap(), IntOffset.Zero, IntSize(DenFrame.W, rh), IntOffset(ox.toInt(), oy.toInt()), IntSize((s * DenFrame.W).toInt(), (s * rh).toInt()), filterQuality = FilterQuality.None)
+    drawImage(pics[k].asImageBitmap(), IntOffset.Zero, IntSize(DenFrame.W * 2, rh * 2), IntOffset(ox.toInt(), oy.toInt()), IntSize((s * DenFrame.W).toInt(), (s * rh).toInt()), filterQuality = FilterQuality.None)
     drawnVersion = r.version
   }
   /** What he is doing in his room, for TalkBack. */

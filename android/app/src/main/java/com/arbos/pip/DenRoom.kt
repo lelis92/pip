@@ -95,7 +95,9 @@ class DenRoom(val grow: Int = 0, seed: Int = 3, val layout: DenLife.State = DenL
   val sounds = ArrayList<Pair<Float, Float>>()
   /** Goes up whenever the picture changes. */
   var version = 0; private set
-  private val prev = IntArray(W * H)
+  private val prev = IntArray(W * H); private var prevFine = 0
+  /** Pip's face in half-lights (2W by 2H, palette indices, -1 none) over [out] (0.32). */
+  val fine get() = pic.fine
 
   // the window, in device lights
   val winX0 = 56; val winX1 = 101; val winY0 = 18; val winY1 = 77
@@ -291,7 +293,7 @@ class DenRoom(val grow: Int = 0, seed: Int = 3, val layout: DenLife.State = DenL
   private fun settled() = things.all { it.body.asleep || it.body.held || hypot(it.body.vx, it.body.vy) < 2f }
 
   private fun life(dt: Float) {
-    if (calm) { pip.moodFace = null; lampOn = if (sky.phase == DenSky.Phase.DAY) 0f else 1f; curtainGoal = if (sleeping && sky.phase == DenSky.Phase.NIGHT) 1f else if (sky.phase == DenSky.Phase.DAY || sky.phase == DenSky.Phase.DAWN) 0f else curtainGoal; return }
+    if (calm) { pip.moodFace = null; pip.denFace = null; lampOn = if (sky.phase == DenSky.Phase.DAY) 0f else 1f; curtainGoal = if (sleeping && sky.phase == DenSky.Phase.NIGHT) 1f else if (sky.phase == DenSky.Phase.DAY || sky.phase == DenSky.Phase.DAWN) 0f else curtainGoal; return }
     // asleep: sit down where he is; the lamp goes down to a night light
     if (sleeping != wasSleeping) { wasSleeping = sleeping; if (sleeping) { pip.clear(); pip.face(0); pip.set(DenPip.Act.SLEEP) } else if (pip.act == DenPip.Act.SLEEP) pip.set(DenPip.Act.IDLE) }
     lampDim += ((if (sleeping) 1f else 0f) - lampDim) * min(1f, dt * .8f)
@@ -334,11 +336,11 @@ class DenRoom(val grow: Int = 0, seed: Int = 3, val layout: DenLife.State = DenL
   fun restack() {
     tidying = true; doing = "Cross: the tower fell"
     pip.clear(); pip.face(0)
-    pip.moodFace = Pose(lid = .3f, slope = -.35f, mw = 2.2f, curve = -1.2f, brow = 1f, bL = -1f, bR = -1f); pip.moodAmount = 1f
+    pip.moodFace = Pose(lid = .3f, slope = -.35f, mw = 2.2f, curve = -1.2f, brow = 1f, bL = -1f, bR = -1f); pip.moodAmount = 1f; pip.denFace = DenFace.X.CROSS
     pip.then { pip.stomp(); shrug() }
     // arms crossed, a look away, a wag of the hand; then he gets on with it
     pip.then { pip.crossed = true; pip.set(DenPip.Act.LOOK); pip.face(1) }
-    pip.then { pip.crossed = false; pip.moodFace = null; next() }
+    pip.then { pip.crossed = false; pip.moodFace = null; pip.denFace = null; next() }
   }
   /** Something out of its place, the furniture first (what the rest stands on), then the floor's and the sill's things,
    *  the books and the stones; or null when the room is tidy. */
@@ -418,8 +420,8 @@ class DenRoom(val grow: Int = 0, seed: Int = 3, val layout: DenLife.State = DenL
     caught = true; doing = "Caught moving things"
     pip.goTo(from + (if (slot == "floor") -3f else 3f))
     pip.then { pip.freeze() }
-    pip.then { pip.moodFace = Pose(lid = .15f, mw = 1.6f, curve = .4f); pip.set(DenPip.Act.LOOK) }
-    pip.then { pip.moodFace = null
+    pip.then { pip.moodFace = Pose(lid = .15f, mw = 1.6f, curve = .4f); pip.denFace = DenFace.X.SHY; pip.set(DenPip.Act.LOOK) }
+    pip.then { pip.moodFace = null; pip.denFace = null
       if (slot == "floor") pip.goTo(x + 14f) { pip.face(-1); pip.drop(); th.body.place(x + hx, baseY + hy); th.body.asleep = true; th.home(); caught = false; doing = null; sounds += 30f to .3f }
       else pip.goTo(x - 10f) { pip.face(1); pip.jump(190f); tossTo(th, x + hx, baseY + hy, 0f) { th.home(); caught = false; doing = null } } }
   }
@@ -482,7 +484,7 @@ class DenRoom(val grow: Int = 0, seed: Int = 3, val layout: DenLife.State = DenL
   private val RESTING = setOf(DenPip.Act.IDLE, DenPip.Act.SIT, DenPip.Act.SLEEP, DenPip.Act.LOOK)
   private var drewAt = -9f
   fun draw() {
-    if (resting && t - drewAt < 1 / 12f && version > 0) return
+    if (resting && !pip.fine.moving && t - drewAt < 1 / 12f && version > 0) return
     val key = showKey(); if (key == drawnKey && version > 0) return; drawnKey = key; drewAt = t
     val p = pic; p.clear(-1)
     // the wall and the floor
@@ -513,7 +515,10 @@ class DenRoom(val grow: Int = 0, seed: Int = 3, val layout: DenLife.State = DenL
     val fa = frame.art
     for (q in fa.indices) if (fa[q] >= 0) out[q] = fa[q] else if (!frame.inRoom(q % W, q / W)) out[q] = -1
     pill(); knob()
-    if (!out.contentEquals(prev)) { version++; out.copyInto(prev) }
+    // the device covers his face where it covers him
+    if (pic.hasFine) for (q in fa.indices) if (fa[q] >= 0 || !frame.inRoom(q % W, q / W)) { val f = 2 * (q / W) * 2 * W + 2 * (q % W); pic.fine[f] = -1; pic.fine[f + 1] = -1; pic.fine[f + 2 * W] = -1; pic.fine[f + 2 * W + 1] = -1 }
+    val fh = pic.fine.contentHashCode()
+    if (!out.contentEquals(prev) || fh != prevFine) { version++; out.copyInto(prev); prevFine = fh }
   }
 
   /** The window: its frame, the sky of the moment (or his lights, or a card's picture), the sill. */
