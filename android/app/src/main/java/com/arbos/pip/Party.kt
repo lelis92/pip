@@ -42,6 +42,8 @@ object Party {
   private var phase = Phase.OFF; private var phaseAt = 0L; private var seenAt = 0L; private var last = 0L
   /** Whether a party is going on; then he does not doze off or wander into a pastime of his own. */
   val on get() = phase != Phase.OFF
+  /** Beats since the dance began while he dances (the den's body dances on them), else -1. */
+  fun danceBeat(): Float = if (phase == Phase.DANCE && mix > .05f) (beat(SystemClock.uptimeMillis()) - start).coerceAtLeast(0f) else -1f
 
   // ---- the song
   private var sig = ""; private var seed = 0; private var beatMs = 500f; private var slow = false; private var offset = 0f; private var pos = 0L

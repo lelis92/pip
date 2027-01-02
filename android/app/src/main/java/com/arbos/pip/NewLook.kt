@@ -25,9 +25,9 @@ object NewLook {
   const val DEFAULT = false
   /** The share of the screen's height his room may take on the main screen (it fills the width first): less on a
    *  short screen and with big words, so his words below still show a few lines. */
-  fun share(tall: Float, fontScale: Float) = (if (tall >= 760f) .55f else .46f) - if (fontScale >= 1.6f) .1f else 0f
+  fun share(tall: Float, fontScale: Float) = (if (tall >= 760f) .58f else .5f) - if (fontScale >= 1.6f) .1f else 0f
   /** The line under the setting: what the current choice means. */
-  fun line(on: Boolean) = if (on) "I'm round now, and everything matches my room." else "Try my new round look."
+  fun line(on: Boolean) = if (on) "I live in my den now, day and night." else "Come and see my den."
   /** Look and sound, in place of the colours while it is on: the chosen colour is kept for the old look. */
   const val COLOUR = "My new look brings its own colours for now."
   /** Where the choice is kept. The app's preferences; the tests put their own here. */
