@@ -33,7 +33,27 @@ object Colours {
     }) }
   }
   val black get() = shown == BLACK
-  fun skin(place: Place = Place.NORMAL): Skin {
+  /** In the app, Black's own borders and boxes: not while the new look brings its own colours. */
+  val blackApp get() = black && !NewLook.on
+  /**
+   * The new look's places, in the room's sixteen colours (Aphrodite's theme, 2 January 2027): the main screen is the
+   * night his room floats in, with cream words; settings are his umber wall with amber words; a sheet over either is a
+   * lit cream note with umber words. Mint marks what is chosen, orange draws the lines, cards are amber blocks.
+   * Every pair of words and ground is at least 6.2 to 1 (NewLookTest).
+   */
+  object Room {
+    private fun c(i: Int) = Color(0xFF000000 or PxPalette.RGB[i].toLong())
+    val NIGHT = c(PxPalette.NIGHT); val CREAM = c(PxPalette.CREAM); val AMBER = c(PxPalette.AMBER); val UMBER = c(PxPalette.UMBER)
+    val MINT = c(PxPalette.MINT); val ORANGE = c(PxPalette.ORANGE); val DARK_TEAL = c(PxPalette.DARK_TEAL)
+    val NORMAL = Skin(CREAM, NIGHT, MINT, NIGHT, ORANGE, AMBER, UMBER, true)
+    val SHEET = Skin(AMBER, UMBER, MINT, NIGHT, ORANGE, AMBER, UMBER, true)
+    val QUESTION = Skin(UMBER, CREAM, DARK_TEAL, CREAM, UMBER, UMBER, CREAM, true)
+    fun of(place: Place) = when (place) { Place.NORMAL -> NORMAL; Place.ASKING, Place.SHEET -> SHEET; Place.QUESTION -> QUESTION }
+  }
+  /** The colours of a place. [app]: in the app itself, where the new look (beta) brings its own; outside it (the
+   *  widget, the background, notices, the sign over other apps, the alarm screen) the old look's colours stay. */
+  fun skin(place: Place = Place.NORMAL, app: Boolean = true): Skin {
+    if (app && NewLook.on) return Room.of(place)
     val colour = Color(Hues[shown].second)
     if (black) return when (place) {
       Place.NORMAL -> Skin(white, K)
@@ -43,13 +63,15 @@ object Colours {
     }
     return if (place == Place.ASKING || place == Place.SHEET) Skin(colour, K) else Skin(K, colour)
   }
-  fun ink(asking: Boolean = false) = skin(if (asking) Place.ASKING else Place.NORMAL).ink.toArgb()
-  fun ground(asking: Boolean = false) = skin(if (asking) Place.ASKING else Place.NORMAL).paper.toArgb()
+  fun ink(asking: Boolean = false) = skin(if (asking) Place.ASKING else Place.NORMAL, app = false).ink.toArgb()
+  fun ground(asking: Boolean = false) = skin(if (asking) Place.ASKING else Place.NORMAL, app = false).paper.toArgb()
+  /** The app's own window behind everything, in the new look too. */
+  fun appGround() = skin().paper.toArgb()
   fun pick(i: Int) { Brain.picked = i; Store.prefs.edit().putInt("hue", i).apply(); if (follow && phoneDark && i != BLACK) Brain.feel(Mood.GLAD, 2600, "That colour comes out when your phone is light.") }
 }
 @Composable fun QuestionPaper(s: Skin, content: @Composable (Skin) -> Unit) {
-  val paper = if (Colours.black) Colours.skin(Colours.Place.QUESTION) else s
-  Box(Modifier.fillMaxWidth().then(if (Colours.black) Modifier.background(paper.paper, RoundedCornerShape(8.dp)).padding(16.dp) else Modifier)) { content(paper) }
+  val paper = if (Colours.blackApp) Colours.skin(Colours.Place.QUESTION) else s
+  Box(Modifier.fillMaxWidth().then(if (Colours.blackApp) Modifier.background(paper.paper, RoundedCornerShape(8.dp)).padding(16.dp) else Modifier)) { content(paper) }
 }
 /** The seven colours as equal squares: one row when seven fit at a full touch size, else four and three, in the middle. */
 @Composable fun ColourPicker(s: Skin) = BoxWithConstraints(Modifier.fillMaxWidth()) { val one = maxWidth >= 48.dp * Hues.size + 4.dp * (Hues.size - 1)

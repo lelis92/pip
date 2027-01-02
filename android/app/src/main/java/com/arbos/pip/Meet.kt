@@ -44,7 +44,7 @@ object Meet {
         BasicText(unfolding(androidx.compose.ui.text.AnnotatedString(words), k, s.ink), Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, s.t(44, 800, lh = 1.06f))
         when (n) {
           2 -> ColourPicker(s)
-          0 -> Box(Modifier.fillMaxWidth().border(2.dp, s.ink, RoundedCornerShape(8.dp)).padding(horizontal = 16.dp)) { Field(Meet.name, { Meet.name = it.take(40) }, "Your name", s, Modifier.fillMaxWidth()) { Meet.next() } }
+          0 -> Box(Modifier.fillMaxWidth().border(2.dp, s.line, Calm.EDGE).padding(horizontal = 16.dp)) { Field(Meet.name, { Meet.name = it.take(40) }, "Your name", s, Modifier.fillMaxWidth()) { Meet.next() } }
           3 -> Options(Meet.WANTS, s, { Meet.WANTS[it] in Meet.wants }, kind = Choice.MANY) { val w = Meet.WANTS[it]; if (w in Meet.wants) Meet.wants.remove(w) else Meet.wants.add(w) }
           4 -> { val l = listOf("quiet", "normal", "chatty"); Pick(listOf("Rarely", "Sometimes", "Often"), l.indexOf(Brain.reach), s) { Brain.reach = l[it]; Brain.tellPrefs() }
             BasicText(when (Brain.reach) { "quiet" -> "Only what can't wait."; "chatty" -> "Small thoughts and questions too."; else -> "When something is worth it." } + if (Brain.quiet) " Never between %02d:00 and %02d:00.".format(Brain.from, Brain.to) else "", style = s.t(17)) }
@@ -52,13 +52,13 @@ object Meet {
     Spacer(Modifier.height(20.dp))
     if (at == 5) Btn(if (hearing) "Send it" else "Talk", s, Modifier.fillMaxWidth(), fill = true) { if (hearing) Voice.end() else talk(false) }
     else Btn(when { at == 0 -> if (Meet.name.isBlank()) "I'd rather not say" else "That's me"; at == 1 -> "Hello, Pip"; at == 3 && Meet.wants.isEmpty() -> "We'll see"; else -> "That's it" }, s, Modifier.fillMaxWidth(), fill = if (at == 0) Meet.name.isNotBlank() else at != 1 || Meet.touched()) { Meet.next() }
-    Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Row(Modifier.semantics { contentDescription = "Step ${at + 1} of ${Meet.SAY.size}" }, Arrangement.spacedBy(6.dp)) { repeat(Meet.SAY.size) { i -> Box(Modifier.size(10.dp).then(if (i <= at) Modifier.background(s.ink, RoundedCornerShape(2.dp)) else Modifier.border(1.5.dp, s.ink, RoundedCornerShape(2.dp)))) } }
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) { Row(Modifier.semantics { contentDescription = "Step ${at + 1} of ${Meet.SAY.size}" }, Arrangement.spacedBy(6.dp)) { repeat(Meet.SAY.size) { i -> Box(Modifier.size(10.dp).then(if (i <= at) Modifier.background(s.accent, RoundedCornerShape(if (s.px) 0.dp else 2.dp)) else Modifier.border(1.5.dp, s.line, RoundedCornerShape(if (s.px) 0.dp else 2.dp)))) } }
       BasicText(if (at == 5) "Not now" else "Skip all this", Modifier.clickable(role = Role.Button) { b(Hap.CONTEXT_CLICK); Voice.cancel(); Meet.end() }.heightIn(min = 48.dp).wrapContentHeight(), s.t(17, 700)) } } }
 
 /** His open question about his days (Days.kt): the two answers as equal cells, and "you choose". Nothing depends on it:
  *  with no answer the story goes on, and he chooses himself. */
 @Composable fun AskLine(s: Skin) { val a = Life.ask ?: return; val b = buzz(); val sk = Life.lang == "sk"; val (q, o) = Days.question(a, Life.lang)
-  Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.ink, RoundedCornerShape(8.dp)).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp), Arrangement.spacedBy(10.dp)) {
+  Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.line, Calm.EDGE).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp), Arrangement.spacedBy(10.dp)) {
     BasicText(q, Modifier.semantics { heading() }, style = s.t(18, 700, lh = 1.28f))
     Options(o, s, { false }, kind = Choice.DO) { b(Hap.CONTEXT_CLICK); Life.choose(it) }
     BasicText(if (sk) "Vyber ty" else "You choose", Modifier.clickable(role = Role.Button) { b(Hap.CONTEXT_CLICK); Life.choose(-1) }.heightIn(min = 48.dp).wrapContentHeight(), s.t(18, 700)) } }
@@ -87,6 +87,6 @@ object Tips {
 }
 @Composable fun TipLine(s: Skin, go: (String) -> Unit) { val x = Tips.now; val b = buzz(); var last by remember { mutableStateOf(x) }; if (x != null) last = x
   AnimatedVisibility(x != null, enter = fadeIn(tween(500)) + expandVertically(tween(500, easing = Ease)), exit = fadeOut(tween(160)) + shrinkVertically(tween(320, easing = Ease))) { val t = last ?: return@AnimatedVisibility
-    Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.ink, RoundedCornerShape(8.dp)).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)) { BasicText(t.say, style = s.t(18, 700, lh = 1.28f))
+    Column(Modifier.fillMaxWidth().padding(bottom = 6.dp).border(2.dp, s.line, Calm.EDGE).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)) { BasicText(t.say, style = s.t(18, 700, lh = 1.28f))
       Row(horizontalArrangement = Arrangement.spacedBy(26.dp)) { if (t.go != null) BasicText(t.go, Modifier.clickable(role = Role.Button) { b(Hap.CONTEXT_CLICK); Tips.shut(true); go(t.id) }.heightIn(min = 48.dp).wrapContentHeight(), s.t(18, 800).copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline))
         BasicText(if (t.go == null) "Good to know" else "Not now", Modifier.clickable(role = Role.Button) { b(Hap.CONTEXT_CLICK); Tips.shut(t.go == null) }.heightIn(min = 48.dp).wrapContentHeight(), s.t(18, 700)) } } } }

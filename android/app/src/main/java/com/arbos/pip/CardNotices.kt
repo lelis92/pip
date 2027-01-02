@@ -46,7 +46,7 @@ object CardNotices {
     Lapse.at(m)?.let { val left = it - System.currentTimeMillis(); if (left > 0) b.setTimeoutAfter(left) }
     b.setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(hidden(c)).setContentIntent(target(m)).setContentTitle(card.title).setContentText(listOf(summary(card, g, m.ticks, m.at).first, summary(card, g, m.ticks, m.at).second).filter { it.isNotBlank() }.joinToString(" · "))
     if (!NotificationOptions.small) { b.setStyle(Notification.BigTextStyle().bigText(listOf(card.title, summary(card, g, m.ticks, m.at).first, summary(card, g, m.ticks, m.at).second).plus(g.rows.map { it.first }).filter { it.isNotBlank() }.joinToString("\n"))); return }
-    val skin = Colours.skin(if (m.open && Colours.black) Colours.Place.QUESTION else if (m.open) Colours.Place.ASKING else Colours.Place.NORMAL)
+    val skin = Colours.skin(if (m.open && Colours.black) Colours.Place.QUESTION else if (m.open) Colours.Place.ASKING else Colours.Place.NORMAL, app = false)
     val ink = skin.ink.toArgb(); val ground = skin.paper.toArgb()
     val small = RemoteViews(c.packageName, R.layout.notification_card)
     small.setInt(R.id.ground, "setBackgroundColor", ground); small.setImageViewBitmap(R.id.art, Keep.art(card, ink)); small.setTextViewText(R.id.title, card.title)

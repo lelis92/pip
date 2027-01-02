@@ -153,7 +153,7 @@ object Screen {
   fun sign(show: Boolean) { val s = svc ?: return; val wm = s.getSystemService(WindowManager::class.java)
     if (!show) { hide?.cancel(); signView?.let { runCatching { wm.removeView(it) } }; signView = null; return }
     if (signView != null) return
-    val d = s.resources.displayMetrics.density; val skin = Colours.skin(Colours.Place.SHEET); val hue = skin.ink.toArgb(); val ink = skin.paper.toArgb(); val font = Typeface.create(s.resources.getFont(R.font.hanken), 700, false)
+    val d = s.resources.displayMetrics.density; val skin = Colours.skin(Colours.Place.SHEET, app = false); val hue = skin.ink.toArgb(); val ink = skin.paper.toArgb(); val font = Typeface.create(s.resources.getFont(R.font.hanken), 700, false)
     val box = LinearLayout(s).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding((16 * d).toInt(), (6 * d).toInt(), (6 * d).toInt(), (6 * d).toInt())
       background = GradientDrawable().apply { setColor(ink); cornerRadius = 12 * d; setStroke((2 * d).toInt(), hue) }
       addView(TextView(s).apply { text = "I'm working here"; setTextColor(hue); textSize = 15f; typeface = font })

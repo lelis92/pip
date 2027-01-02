@@ -247,8 +247,14 @@ class PxPip(seed: Int = 7) {
 /** A loose thing that leans and wobbles about a pivot: a spring toward the way gravity pulls, kicked by a shake. */
 class Sway(private val stiff: Float = 40f, private val damp: Float = 5f, private val reach: Float = .5f, private val limit: Float = .9f) {
   var a = 0f; private set; private var av = 0f
+  /** Upside down, which way it hangs over: kept until the phone clearly leans the other way, so a shaky hand near
+   *  straight up does not swing it from side to side. */
+  private var side = 1f
   fun kick(w: Float) { av += w }
-  fun step(gx: Float, gy: Float, dt: Float) { val target = (atan2(gx, max(.05f, gy)) * reach).coerceIn(-limit, limit)
+  fun step(gx: Float, gy: Float, dt: Float) {
+    if (abs(gx) > .12f) side = sign(gx)
+    val target = (if (gy >= .05f || abs(gx) < .05f && gy > -.05f) atan2(gx, max(.05f, gy)) * reach
+                  else side * abs(atan2(gx, gy)) * reach).coerceIn(-limit, limit)
     av += ((target - a) * stiff - av * damp) * dt; a += av * dt; if (abs(a) > limit) { a = limit * sign(a); av *= -.3f } }
 }
 
@@ -307,9 +313,11 @@ data class PxTheme(val name: String, val outside: Int, val frameOuter: Int, val 
  * things answer the same gravity. World lights; the floor is at [floor]. One face unit is [scale] lights (.75: his
  * round head is about 18 lights across). [theme] recolours all of it.
  */
-class PxRoom(val cv: PxCanvas, val scale: Float = .75f, seed: Int = 3, var theme: PxTheme = PxTheme.AMBER) {
-  /** The inside of the frame, in world lights: like his favourites, a room floating in the dark middle of the screen. */
-  val left = 5; val right = 67; val top = 42; val floor = 96; val bottom = 106
+class PxRoom(val cv: PxCanvas, val scale: Float = .75f, seed: Int = 3, var theme: PxTheme = PxTheme.AMBER, val bottom: Int = 106) {
+  /** The inside of the frame, in world lights: like his favourites, a room floating in the dark middle of the screen.
+   *  [bottom] makes it taller (the app fills the space it has, 2 January 2027); the window and shelf hang from the
+   *  ceiling and the furniture stands on the floor, so only the wall between them grows. */
+  val left = 5; val right = 67; val top = 42; val floor = bottom - 10
   private val rnd = Random(seed)
   val pip = PxPip(seed + 1); val fall = Fall()
   /** Where Pip is when someone else moves him (the app: Lights.kt's slide and turn), in world lights; null: Fall.kt does. */
@@ -328,7 +336,7 @@ class PxRoom(val cv: PxCanvas, val scale: Float = .75f, seed: Int = 3, var theme
   private val sense = Sense().apply { roam = true }
   /** A shaken phone jostles him a little (world lights). */
   var jx = 0f; var jy = 0f
-  var px = homeX; var py = homeY; private var lastPx = px; private var lastPy = py; var pipVx = 0f; var pipVy = 0f
+  var px = homeX; var py = homeY; private var lastPx = px; private var lastPy = py; var pipVx = 0f; var pipVy = 0f; private var first = true
   /** Stars in the window's four panes (x, y inside the glass, kind 0 a dot, 1 a cross, and a phase). */
   private val stars = listOf(Triple(3, 3, 1), Triple(8, 5, 0), Triple(5, 12, 0), Triple(16, 2, 0), Triple(19, 5, 1), Triple(15, 12, 1), Triple(21, 13, 0), Triple(2, 14, 0), Triple(9, 13, 0))
   private val phases = List(stars.size) { rnd.nextFloat() * 6.28f }
@@ -344,6 +352,8 @@ class PxRoom(val cv: PxCanvas, val scale: Float = .75f, seed: Int = 3, var theme
     val held = placed
     if (held != null) { px = held.x / scale - ox; py = held.y / scale }
     else if (fall.step(box, px, py, dt, sense)) { px = fall.x; py = fall.y } else { px = homeX; py = homeY }
+    // the first step has no speed: wherever he starts, he did not fly there
+    if (first) { lastPx = px; lastPy = py; first = false }
     pipVx = (px - lastPx) / max(dt, 1e-3f) * scale; pipVy = (py - lastPy) / max(dt, 1e-3f) * scale; lastPx = px; lastPy = py
     val shake = lin * (if (rnd.nextBoolean()) 1f else -1f)
     plant.step(gx, gy, dt); lampHead.step(gx, gy, dt); books.forEach { it.step(gx, gy, dt) }
@@ -361,6 +371,9 @@ class PxRoom(val cv: PxCanvas, val scale: Float = .75f, seed: Int = 3, var theme
         // sitting on the one below (or the floor): friction holds it until the slope or a shake beats it
         val slope = gx / max(.2f, gy)
         val grip = if (u == null) .9f else .34f + .05f * (5 - pebbles.indexOf(p))
+        // upside down or on its side nothing holds the tower up: it comes apart and falls the way gravity goes
+        // (only once gravity clearly points somewhere: flat on a table the tower just stands)
+        if (gy < .3f && hypot(gx, gy) > .38f) { p.free = true; p.av = (rnd.nextFloat() - .5f) * 4f; continue }
         if (abs(slope) > grip || lin > .55f) p.vx += (G * gx * .35f + lin * (rnd.nextFloat() - .5f) * 90f) * dt else p.vx *= exp(-dt * 12f)
         p.x += p.vx * dt; p.a += (slope * .25f - p.a) * min(1f, dt * 8f)
         val base = u?.x ?: p.x
@@ -370,18 +383,23 @@ class PxRoom(val cv: PxCanvas, val scale: Float = .75f, seed: Int = 3, var theme
         if (u != null && !p.free) p.y = u.y - u.ry - p.ry
       } else {
         p.vx += G * gx * dt; p.vy += G * gy * dt; p.vx *= exp(-dt * .8f)
-        p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.av * dt
-        val ground = floor - p.ry
-        if (p.y >= ground) { p.y = ground; if (p.vy > 0) p.vy *= -.28f; if (abs(p.vy) < 6f) p.vy = 0f; p.vx *= exp(-dt * 3.5f); p.av = p.vx / p.rx; p.a = p.a * exp(-dt * 2f) }
-        if (p.x < lo + p.rx) { p.x = lo + p.rx; p.vx = abs(p.vx) * .3f }; if (p.x > hi - p.rx) { p.x = hi - p.rx; p.vx = -abs(p.vx) * .3f }
+        p.x += p.vx * dt; p.y += p.vy * dt; p.a += p.av * dt; p.av *= exp(-dt * .9f)
+        // the floor, the ceiling and both walls: whichever gravity presses it against is where it comes to rest
+        val ground = floor - p.ry; val roof = top + p.ry
+        if (p.y >= ground) { p.y = ground; if (p.vy > 0) p.vy *= -.28f; if (abs(p.vy) < 6f) p.vy = 0f; if (gy > 0f) { p.vx *= exp(-dt * 3.5f); p.av = p.vx / p.rx; p.a = p.a * exp(-dt * 2f) } }
+        if (p.y <= roof) { p.y = roof; if (p.vy < 0) p.vy *= -.28f; if (abs(p.vy) < 6f) p.vy = 0f; if (gy < 0f) { p.vx *= exp(-dt * 3.5f); p.av = -p.vx / p.rx } }
+        if (p.x < lo + p.rx) { p.x = lo + p.rx; p.vx = abs(p.vx) * .3f; if (gx < 0f) { p.vy *= exp(-dt * 3.5f); p.av = -p.vy / p.rx } }
+        if (p.x > hi - p.rx) { p.x = hi - p.rx; p.vx = -abs(p.vx) * .3f; if (gx > 0f) { p.vy *= exp(-dt * 3.5f); p.av = p.vy / p.rx } }
         if (lin > .2f && p.y >= ground - .1f) { p.vy -= lin * rnd.nextFloat() * 30f; p.vx += lin * (rnd.nextFloat() - .5f) * 40f }
       }
       // Pip bumps whatever he lands on
       if (abs(p.x - wx) < (PxPip.HW + 1) * scale + p.rx * .5f && abs(p.y - wy) < (PxPip.HH + 1) * scale && hypot(pipVx, pipVy) > 8f) { p.free = true; p.vx += pipVx * .06f; p.vy -= 12f * dt * 10f }
     }
-    // stones on the floor keep apart
-    val lying = pebbles.filter { it.free && it.y >= floor - it.ry - .5f }.sortedBy { it.x }
-    for (k in 1 until lying.size) { val a = lying[k - 1]; val b = lying[k]; val gap = a.rx + b.rx - (b.x - a.x); if (gap > 0) { a.x -= gap / 2; b.x += gap / 2 } } }
+    // stones lying on the floor or the ceiling keep apart along it; stones against a wall keep apart up and down it
+    for (roof in listOf(false, true)) { val lying = pebbles.filter { it.free && if (roof) it.y <= top + it.ry + .5f else it.y >= floor - it.ry - .5f }.sortedBy { it.x }
+      for (k in 1 until lying.size) { val a = lying[k - 1]; val b = lying[k]; val gap = a.rx + b.rx - (b.x - a.x); if (gap > 0) { a.x -= gap / 2; b.x += gap / 2 } } }
+    for (side in listOf(false, true)) { val lying = pebbles.filter { it.free && if (side) it.x >= hi - it.rx - .5f else it.x <= lo + it.rx + .5f }.sortedBy { it.y }
+      for (k in 1 until lying.size) { val a = lying[k - 1]; val b = lying[k]; val gap = a.rx + b.rx - (b.y - a.y); if (gap > 0) { a.y -= gap / 2; b.y += gap / 2 } } } }
 
   private fun inside(i: Int, j: Int) = i in left until right && j in top until bottom
 
